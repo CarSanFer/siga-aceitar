@@ -890,7 +890,7 @@
         <span class="dot">●</span>
         <div class="brand-meta">
           <span class="subtitle">Sist. Integrado Gestão Aceitar</span>
-          <span class="app-version" title="Versão da aplicação">v2026.11.04-09h00</span>
+          <span class="app-version" title="Versão da aplicação">v2026.11.04-09h20</span>
         </div>
       </div>
       <div class="navbar-links" id="navbar-links">
@@ -1488,7 +1488,12 @@ function navigate(section) {
     comunicacoes: () => renderPlaceholder('comunicacoes', 'Comunicações', 'Módulo em desenvolvimento. Gestão de números e custos.'),
     faturas: renderFaturas
   };
-  (renderers[section] || (() => {}))();
+  try {
+    (renderers[section] || (() => {}))();
+  } catch (e) {
+    console.error('Erro ao renderizar secção "' + section + '":', e);
+    showToast('Erro ao abrir "' + section + '": ' + e.message, 'error');
+  }
 }
 
 // ---------- SORT / FILTER ----------
