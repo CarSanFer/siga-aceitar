@@ -890,7 +890,7 @@
         <span class="dot">●</span>
         <div class="brand-meta">
           <span class="subtitle">Sist. Integrado Gestão Aceitar</span>
-          <span class="app-version" title="Versão da aplicação">v2026.09.02-11h00</span>
+          <span class="app-version" title="Versão da aplicação">v2026.11.04-09h00</span>
         </div>
       </div>
       <div class="navbar-links" id="navbar-links">
@@ -900,6 +900,7 @@
         <button class="nav-link" data-section="frota">Frota</button>
         <button class="nav-link" data-section="equipamentos">Equipamentos</button>
         <button class="nav-link" data-section="comunicacoes">Comunicações</button>
+        <button class="nav-link" data-section="faturas">Faturas e Pagamentos</button>
       </div>
       <div class="navbar-user">
         <label class="btn btn-outline btn-sm" style="cursor:pointer" id="btn-deploy" title="Deploy para GitHub/Vercel (qualquer ficheiro)">
@@ -922,6 +923,7 @@
     <section id="section-frota" class="section hidden"></section>
     <section id="section-equipamentos" class="section hidden"></section>
     <section id="section-comunicacoes" class="section hidden"></section>
+    <section id="section-faturas" class="section hidden"></section>
   </main>
 </div>
 
@@ -1025,6 +1027,10 @@ const CONFIG = {
     'Formulário', 'Referência', 'Whatsapp', 'Mail', 'Telefone'
   ],
 
+  FATURA_TIPOS: [
+    'Fiscalização', 'Consultoria', 'Coordenação de Segurança', 'Gestão de Projeto', 'Outro'
+  ],
+
   // EmailJS — notificações ao financeiro
   EMAILJS: {
     PUBLIC_KEY: 'BiTbyfz5BTSKgyq0P',
@@ -1100,6 +1106,7 @@ const state = {
   inspectView: 'listagem',
   inspectEquipamentos: [],
   inspectFollowups: [],
+  faturas: [],
   frotaView: 'listagem',
   concursoView: 'listagem',
   data: {
@@ -1110,7 +1117,8 @@ const state = {
     equipamentos: [],
     comunicacoes: [],
     frotaControlos: [],
-    frotaDespesas: []
+    frotaDespesas: [],
+    faturas: []
   },
   charts: {},
   map: null,
@@ -1122,7 +1130,8 @@ const state = {
     concursos: { search: '', estado: '' },
     inspect:   { search: '', estado: '' },
     frota:     { search: '', tipo: '' },
-    frotaDespesas: { viatura: '', tipo: '' }
+    frotaDespesas: { viatura: '', tipo: '' },
+    faturas:   { search: '', estadoPag: '' }
   }
 };
 
@@ -1432,8 +1441,8 @@ async function logout() {
 
 // ---------- DATA LOADING ----------
 async function loadAll() {
-  const tables = ['concursos', 'inspect_pedidos', 'inspect_equipamentos', 'inspect_followups', 'afetacoes', 'frota', 'equipamentos', 'comunicacoes', 'frota_controlos', 'frota_despesas'];
-  const keys = ['concursos', 'inspect', 'inspectEquipamentos', 'inspectFollowups', 'afetacoes', 'frota', 'equipamentos', 'comunicacoes', 'frotaControlos', 'frotaDespesas'];
+  const tables = ['concursos', 'inspect_pedidos', 'inspect_equipamentos', 'inspect_followups', 'afetacoes', 'frota', 'equipamentos', 'comunicacoes', 'frota_controlos', 'frota_despesas', 'faturas'];
+  const keys = ['concursos', 'inspect', 'inspectEquipamentos', 'inspectFollowups', 'afetacoes', 'frota', 'equipamentos', 'comunicacoes', 'frotaControlos', 'frotaDespesas', 'faturas'];
 
   const results = await Promise.all(tables.map(t =>
     sb.from(t).select('*').order('created_at', { ascending: false })
@@ -1455,7 +1464,8 @@ async function reloadTable(key) {
     equipamentos: 'equipamentos',
     comunicacoes: 'comunicacoes',
     frotaControlos: 'frota_controlos',
-    frotaDespesas: 'frota_despesas'
+    frotaDespesas: 'frota_despesas',
+    faturas: 'faturas'
   };
   const { data } = await sb.from(tableMap[key]).select('*').order('created_at', { ascending: false });
   state.data[key] = data || [];
@@ -1475,7 +1485,8 @@ function navigate(section) {
     afetacoes: () => renderPlaceholder('afetacoes', 'Afetações', 'A incorporar o MCA existente. Estrutura base pronta em BD.'),
     frota: renderFrota,
     equipamentos: () => renderPlaceholder('equipamentos', 'Equipamentos', 'Módulo em desenvolvimento. Gestão de licenças e custos.'),
-    comunicacoes: () => renderPlaceholder('comunicacoes', 'Comunicações', 'Módulo em desenvolvimento. Gestão de números e custos.')
+    comunicacoes: () => renderPlaceholder('comunicacoes', 'Comunicações', 'Módulo em desenvolvimento. Gestão de números e custos.'),
+    faturas: renderFaturas
   };
   (renderers[section] || (() => {}))();
 }
@@ -3092,6 +3103,346 @@ async function deleteEquip(id) {
   state.inspectEquipamentos = state.data.inspectEquipamentos || [];
   renderInspectEquipamentos();
   showToast('Equipamento eliminado', 'success');
+}
+
+// ============================================================
+// FATURAS E PAGAMENTOS
+// ============================================================
+
+function faturaStatus(f) {
+  const hoje = new Date().toISOString().slice(0, 10);
+  const paga = !!(f.data_pagamento && f.valor_pago);
+  const vencida = !paga && f.data_vencimento && f.data_vencimento < hoje;
+  return { paga, vencida };
+}
+
+function renderFaturas() {
+  const data = [...state.faturas].sort((a, b) =>
+    (b.data_emissao || '').localeCompare(a.data_emissao || '')
+  );
+
+  const search = (state.filters.faturas.search || '').toLowerCase();
+  const estadoFiltro = state.filters.faturas.estadoPag || '';
+
+  let rows = search
+    ? data.filter(r =>
+        [r.numero_fatura, r.cliente_nome, r.tipo, r.obra, r.servicos_periodo, r.cliente_nif]
+          .join(' ').toLowerCase().includes(search)
+      )
+    : data;
+
+  if (estadoFiltro) {
+    rows = rows.filter(r => {
+      const { paga, vencida } = faturaStatus(r);
+      if (estadoFiltro === 'paga') return paga;
+      if (estadoFiltro === 'nao_paga') return !paga;
+      if (estadoFiltro === 'vencida') return vencida;
+      return true;
+    });
+  }
+
+  const totalFaturado = data.reduce((s, r) => s + (Number(r.valor_total) || 0), 0);
+  const totalPago = data.reduce((s, r) => s + (faturaStatus(r).paga ? (Number(r.valor_pago) || 0) : 0), 0);
+  const totalPorReceber = data.reduce((s, r) => s + (!faturaStatus(r).paga ? (Number(r.valor_total) || 0) : 0), 0);
+  const totalVencido = data.reduce((s, r) => s + (faturaStatus(r).vencida ? (Number(r.valor_total) || 0) : 0), 0);
+  const nVencidas = data.filter(r => faturaStatus(r).vencida).length;
+
+  $('#section-faturas').innerHTML = `
+    <div class="page-header">
+      <div>
+        <div class="page-title">Faturas e Pagamentos</div>
+        <div class="page-subtitle">${data.length} fatura(s) · ${fmtCurrency(totalFaturado)} faturado</div>
+      </div>
+      <div class="page-actions">
+        ${canEdit() ? `<button class="btn btn-gold" onclick="openFaturaModal()">+ Nova Fatura</button>` : ''}
+      </div>
+    </div>
+
+    <div class="kpi-grid" style="grid-template-columns:repeat(4,1fr)">
+      <div class="kpi-card" style="border-top:2px solid var(--primary)">
+        <div class="kpi-label">Total Faturado</div>
+        <div class="kpi-value" style="color:var(--primary)">${fmtCurrency(totalFaturado)}</div>
+      </div>
+      <div class="kpi-card" style="border-top:2px solid var(--success)">
+        <div class="kpi-label">Pago</div>
+        <div class="kpi-value" style="color:var(--success)">${fmtCurrency(totalPago)}</div>
+      </div>
+      <div class="kpi-card" style="border-top:2px solid var(--warning,#FBBF24)">
+        <div class="kpi-label">Por Receber</div>
+        <div class="kpi-value" style="color:var(--warning,#FBBF24)">${fmtCurrency(totalPorReceber)}</div>
+      </div>
+      <div class="kpi-card" style="border-top:2px solid var(--danger)">
+        <div class="kpi-label">Vencido (${nVencidas})</div>
+        <div class="kpi-value" style="color:var(--danger)">${fmtCurrency(totalVencido)}</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="filter-bar">
+        <input type="text" class="form-control search" id="fatura-search"
+               placeholder="Pesquisar por nº fatura, cliente, tipo, obra..."
+               value="${escapeHtml(state.filters.faturas.search || '')}"
+               oninput="state.filters.faturas.search = this.value; renderFaturasPreserveFocus();"
+               style="flex:1">
+        <select class="form-control" style="max-width:180px" onchange="state.filters.faturas.estadoPag = this.value; renderFaturas();">
+          <option value="" ${estadoFiltro === '' ? 'selected' : ''}>Todos os estados</option>
+          <option value="nao_paga" ${estadoFiltro === 'nao_paga' ? 'selected' : ''}>Não Paga</option>
+          <option value="paga" ${estadoFiltro === 'paga' ? 'selected' : ''}>Paga</option>
+          <option value="vencida" ${estadoFiltro === 'vencida' ? 'selected' : ''}>Vencida</option>
+        </select>
+      </div>
+      <div class="table-wrapper">
+        <table class="data-table" style="table-layout:fixed;width:100%">
+          <colgroup>
+            <col style="width:10%">
+            <col style="width:9%">
+            <col style="width:17%">
+            <col style="width:12%">
+            <col style="width:15%">
+            <col style="width:11%">
+            <col style="width:10%">
+            <col style="width:9%">
+            <col style="width:7%">
+          </colgroup>
+          <thead>
+            <tr>
+              <th style="text-align:center">Nº Fatura</th>
+              <th style="text-align:center">Emissão</th>
+              <th style="text-align:left">Cliente</th>
+              <th style="text-align:center">Tipo</th>
+              <th style="text-align:left">Obra</th>
+              <th style="text-align:center">Serviços em</th>
+              <th style="text-align:right;padding-right:30px">Valor Total</th>
+              <th style="text-align:center">Estado</th>
+              <th style="text-align:center">✎</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${rows.length === 0
+              ? `<tr class="empty-row"><td colspan="9">Sem faturas registadas</td></tr>`
+              : rows.map(r => {
+                  const { paga, vencida } = faturaStatus(r);
+                  const badge = paga
+                    ? `<span class="badge" style="background:var(--success);color:#fff">Paga</span>`
+                    : vencida
+                      ? `<span class="badge" style="background:var(--danger);color:#fff">Vencida</span>`
+                      : `<span class="badge" style="background:var(--warning,#FBBF24);color:#1a1a1a">Não Paga</span>`;
+                  return `
+                  <tr>
+                    <td style="text-align:center">${escapeHtml(r.numero_fatura)}</td>
+                    <td style="text-align:center">${fmtDate(r.data_emissao)}</td>
+                    <td style="text-align:left"><strong>${escapeHtml(r.cliente_nome)}</strong></td>
+                    <td style="text-align:center">${escapeHtml(r.tipo || '—')}</td>
+                    <td style="text-align:left">${escapeHtml(r.obra || '—')}</td>
+                    <td style="text-align:center">${escapeHtml(r.servicos_periodo || '—')}</td>
+                    <td style="text-align:right;padding-right:30px">${fmtCurrency(r.valor_total)}</td>
+                    <td style="text-align:center">${badge}</td>
+                    <td style="text-align:center">
+                      ${canEdit() ? `<button class="btn btn-ghost btn-sm" onclick="openFaturaModal('${r.id}')" title="Editar">✎</button>` : ''}
+                    </td>
+                  </tr>`;
+                }).join('')}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  `;
+}
+
+function renderFaturasPreserveFocus() {
+  const el = document.activeElement;
+  const id = el ? el.id : null;
+  const val = el ? el.value : null;
+  const pos = el ? el.selectionStart : null;
+  renderFaturas();
+  if (id) {
+    const r = document.getElementById(id);
+    if (r) { r.value = val; try { r.setSelectionRange(pos, pos); } catch(e){} r.focus(); }
+  }
+}
+
+async function openFaturaModal(id) {
+  const f = id ? state.faturas.find(r => r.id === id) : null;
+  const tiposOptions = CONFIG.FATURA_TIPOS.map(t =>
+    `<option value="${t}" ${f?.tipo === t ? 'selected' : ''}>${t}</option>`
+  ).join('');
+
+  const html = `
+    <div class="modal-overlay" id="fatura-modal" onclick="closeFaturaModal(event)">
+      <div class="modal" style="max-width:640px">
+        <div class="modal-header">
+          <h3>${id ? 'Editar' : 'Nova'} Fatura</h3>
+          <button class="modal-close" onclick="document.getElementById('fatura-modal').remove()">✕</button>
+        </div>
+        <div class="modal-body">
+          <div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;margin-bottom:8px;color:var(--text-muted)">Identificação</div>
+          <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px">
+            <div class="form-group" style="flex:1;min-width:140px">
+              <label>Nº Fatura</label>
+              <input id="fat-numero" type="text" class="form-control" value="${escapeHtml(f?.numero_fatura || '')}" placeholder="FAC 2025/48">
+            </div>
+            <div class="form-group" style="flex:1;min-width:140px">
+              <label>Data Emissão</label>
+              <input id="fat-emissao" type="date" class="form-control" value="${f?.data_emissao || ''}">
+            </div>
+            <div class="form-group" style="flex:1;min-width:140px">
+              <label>Data Vencimento</label>
+              <input id="fat-vencimento" type="date" class="form-control" value="${f?.data_vencimento || ''}">
+            </div>
+          </div>
+          <div class="form-group" style="margin-bottom:12px">
+            <label>Condições de Pagamento</label>
+            <input id="fat-condicoes" type="text" class="form-control" value="${escapeHtml(f?.condicoes_pagamento || '')}" placeholder="Ex: Pronto pagamento / 30 dias">
+          </div>
+
+          <div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;margin-bottom:8px;margin-top:16px;color:var(--text-muted)">Cliente</div>
+          <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px">
+            <div class="form-group" style="flex:2;min-width:180px">
+              <label>Nome</label>
+              <input id="fat-cliente-nome" type="text" class="form-control" value="${escapeHtml(f?.cliente_nome || '')}">
+            </div>
+            <div class="form-group" style="flex:1;min-width:110px">
+              <label>Nº Cliente</label>
+              <input id="fat-cliente-numero" type="text" class="form-control" value="${escapeHtml(f?.cliente_numero || '')}">
+            </div>
+            <div class="form-group" style="flex:1;min-width:110px">
+              <label>NIF</label>
+              <input id="fat-cliente-nif" type="text" class="form-control" value="${escapeHtml(f?.cliente_nif || '')}">
+            </div>
+          </div>
+          <div class="form-group" style="margin-bottom:12px">
+            <label>Morada</label>
+            <input id="fat-cliente-morada" type="text" class="form-control" value="${escapeHtml(f?.cliente_morada || '')}">
+          </div>
+
+          <div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;margin-bottom:8px;margin-top:16px;color:var(--text-muted)">Serviço (desdobrado da Descrição)</div>
+          <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px">
+            <div class="form-group" style="flex:1;min-width:150px">
+              <label>Tipo</label>
+              <select id="fat-tipo" class="form-control">
+                <option value="">—</option>
+                ${tiposOptions}
+              </select>
+            </div>
+            <div class="form-group" style="flex:1;min-width:150px">
+              <label>Serviços a prestar em</label>
+              <input id="fat-servicos" type="text" class="form-control" value="${escapeHtml(f?.servicos_periodo || '')}" placeholder="Ex: Abril 2025">
+            </div>
+          </div>
+          <div class="form-group" style="margin-bottom:12px">
+            <label>Obra <span style="color:var(--text-muted);font-size:11px">(texto livre por agora)</span></label>
+            <input id="fat-obra" type="text" class="form-control" value="${escapeHtml(f?.obra || '')}" placeholder="Ex: Rua 9 Abril">
+          </div>
+
+          <div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;margin-bottom:8px;margin-top:16px;color:var(--text-muted)">Valores</div>
+          <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px">
+            <div class="form-group" style="flex:1;min-width:110px">
+              <label>Valor s/ IVA</label>
+              <input id="fat-valor-sem-iva" type="text" class="form-control" inputmode="decimal" value="${f?.valor_sem_iva ?? ''}">
+            </div>
+            <div class="form-group" style="flex:1;min-width:90px">
+              <label>Taxa IVA (%)</label>
+              <input id="fat-taxa-iva" type="text" class="form-control" inputmode="decimal" value="${f?.taxa_iva ?? 23}">
+            </div>
+            <div class="form-group" style="flex:1;min-width:110px">
+              <label>Valor IVA</label>
+              <input id="fat-valor-iva" type="text" class="form-control" inputmode="decimal" value="${f?.valor_iva ?? ''}">
+            </div>
+            <div class="form-group" style="flex:1;min-width:120px">
+              <label>Valor Total</label>
+              <input id="fat-valor-total" type="text" class="form-control" inputmode="decimal" value="${f?.valor_total ?? ''}">
+            </div>
+          </div>
+
+          <div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;margin-bottom:8px;margin-top:16px;color:var(--text-muted)">Pagamento</div>
+          <div class="text-small text-muted" style="margin-bottom:10px">A fatura fica "Não Paga" até que sejam indicadas a data e o valor pago. Deixar em branco para marcar/manter como não paga.</div>
+          <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px">
+            <div class="form-group" style="flex:1;min-width:140px">
+              <label>Data Pagamento</label>
+              <input id="fat-data-pagamento" type="date" class="form-control" value="${f?.data_pagamento || ''}">
+            </div>
+            <div class="form-group" style="flex:1;min-width:140px">
+              <label>Valor Pago</label>
+              <input id="fat-valor-pago" type="text" class="form-control" inputmode="decimal" value="${f?.valor_pago ?? ''}">
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label>Observações</label>
+            <textarea id="fat-observacoes" class="form-control" rows="2">${escapeHtml(f?.observacoes || '')}</textarea>
+          </div>
+        </div>
+        <div class="modal-footer">
+          ${id && isAdmin() ? `<button class="btn btn-danger" onclick="deleteFatura('${id}')">🗑 Eliminar</button>` : ''}
+          <button class="btn btn-ghost" onclick="document.getElementById('fatura-modal').remove()">Cancelar</button>
+          <button class="btn btn-gold" onclick="saveFatura('${id || ''}')">Guardar</button>
+        </div>
+      </div>
+    </div>`;
+  document.body.insertAdjacentHTML('beforeend', html);
+}
+
+function closeFaturaModal(e) {
+  if (e.target === document.getElementById('fatura-modal'))
+    document.getElementById('fatura-modal').remove();
+}
+
+function parseNum(v) {
+  if (v === null || v === undefined || v === '') return null;
+  const n = parseFloat(String(v).replace(',', '.'));
+  return isNaN(n) ? null : n;
+}
+
+async function saveFatura(id) {
+  const rec = {
+    numero_fatura: document.getElementById('fat-numero').value.trim(),
+    data_emissao: document.getElementById('fat-emissao').value || null,
+    data_vencimento: document.getElementById('fat-vencimento').value || null,
+    condicoes_pagamento: document.getElementById('fat-condicoes').value.trim() || null,
+    cliente_nome: document.getElementById('fat-cliente-nome').value.trim(),
+    cliente_numero: document.getElementById('fat-cliente-numero').value.trim() || null,
+    cliente_nif: document.getElementById('fat-cliente-nif').value.trim() || null,
+    cliente_morada: document.getElementById('fat-cliente-morada').value.trim() || null,
+    tipo: document.getElementById('fat-tipo').value || null,
+    servicos_periodo: document.getElementById('fat-servicos').value.trim() || null,
+    obra: document.getElementById('fat-obra').value.trim() || null,
+    valor_sem_iva: parseNum(document.getElementById('fat-valor-sem-iva').value),
+    taxa_iva: parseNum(document.getElementById('fat-taxa-iva').value),
+    valor_iva: parseNum(document.getElementById('fat-valor-iva').value),
+    valor_total: parseNum(document.getElementById('fat-valor-total').value),
+    data_pagamento: document.getElementById('fat-data-pagamento').value || null,
+    valor_pago: parseNum(document.getElementById('fat-valor-pago').value),
+    observacoes: document.getElementById('fat-observacoes').value.trim() || null
+  };
+  if (!rec.numero_fatura) { showToast('Nº da fatura é obrigatório', 'error'); return; }
+  if (!rec.data_emissao) { showToast('Data de emissão é obrigatória', 'error'); return; }
+  if (!rec.cliente_nome) { showToast('Cliente é obrigatório', 'error'); return; }
+  if (rec.valor_total === null) { showToast('Valor total é obrigatório', 'error'); return; }
+
+  let error;
+  if (id) {
+    ({ error } = await sb.from('faturas').update(rec).eq('id', id));
+  } else {
+    rec.created_by = state.user?.email || null;
+    ({ error } = await sb.from('faturas').insert(rec));
+  }
+  if (error) { showToast('Erro: ' + error.message, 'error'); return; }
+  document.getElementById('fatura-modal').remove();
+  await reloadTable('faturas');
+  state.faturas = state.data.faturas || [];
+  renderFaturas();
+  showToast(id ? 'Fatura atualizada' : 'Fatura criada', 'success');
+}
+
+async function deleteFatura(id) {
+  if (!confirm('Eliminar esta fatura?')) return;
+  const { error } = await sb.from('faturas').delete().eq('id', id);
+  if (error) { showToast('Erro: ' + error.message, 'error'); return; }
+  document.getElementById('fatura-modal').remove();
+  await reloadTable('faturas');
+  state.faturas = state.data.faturas || [];
+  renderFaturas();
+  showToast('Fatura eliminada', 'success');
 }
 
 function renderInspectFinanceiro() {
@@ -6901,6 +7252,7 @@ async function startApp() {
   await loadAll();
   state.inspectEquipamentos = state.data.inspectEquipamentos || [];
   state.inspectFollowups = state.data.inspectFollowups || [];
+  state.faturas = state.data.faturas || [];
   if (!state.filters.inspectEquip) state.filters.inspectEquip = '';
   navigate('dashboard');
 }
