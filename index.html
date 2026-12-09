@@ -307,6 +307,9 @@
       margin: 0 auto;
       padding: 24px;
     }
+    /* Dashboards embebidos (SEGO, GPS, Ponto): largura total, altura até ao fundo da janela */
+    .main.dash-mode { max-width: none; padding: 0; }
+    .dash-frame { display: block; width: 100%; border: 0; height: calc(100vh - var(--nav-h, 59px)); }
 
     /* Page header */
     .page-header {
@@ -890,23 +893,22 @@
         <span class="dot">●</span>
         <div class="brand-meta">
           <span class="subtitle">Sist. Integrado Gestão Aceitar</span>
-          <span class="app-version" title="Versão da aplicação">v2026.11.04-09h20</span>
+          <span class="app-version" title="Versão da aplicação">v2026.12.09-01h03</span>
         </div>
       </div>
       <div class="navbar-links" id="navbar-links">
-        <button class="nav-link active" data-section="concursos">Concursos</button>
-        <button class="nav-link" data-section="inspect">Aceitar Inspect</button>
-        <button class="nav-link" data-section="afetacoes">Afetações</button>
+        <button class="nav-link" data-section="sego">SEGO</button>
+        <button class="nav-link" data-section="inspect">Inspect</button>
+        <button class="nav-link" data-section="gps">GPS</button>
         <button class="nav-link" data-section="frota">Frota</button>
+        <button class="nav-link" data-section="ponto">Ponto</button>
+        <button class="nav-link" data-section="concursos">Concursos</button>
+        <button class="nav-link" data-section="afetacoes">Afetações</button>
         <button class="nav-link" data-section="equipamentos">Equipamentos</button>
         <button class="nav-link" data-section="comunicacoes">Comunicações</button>
         <button class="nav-link" data-section="faturas">Faturas e Pagamentos</button>
       </div>
       <div class="navbar-user">
-        <label class="btn btn-outline btn-sm" style="cursor:pointer" id="btn-deploy" title="Deploy para GitHub/Vercel (qualquer ficheiro)">
-          🚀 Deploy
-          <input type="file" style="display:none" onchange="deployToGitHub(this)">
-        </label>
         <span id="user-name"></span>
         <span id="user-badge" class="user-badge"></span>
         <button class="btn btn-ghost btn-sm" style="color: rgba(255,255,255,0.8)" id="logout-btn">Sair</button>
@@ -917,10 +919,13 @@
   <main class="main">
     <!-- Sections injected here -->
     <section id="section-dashboard" class="section"></section>
-    <section id="section-concursos" class="section hidden"></section>
+    <section id="section-sego" class="section hidden"></section>
     <section id="section-inspect" class="section hidden"></section>
-    <section id="section-afetacoes" class="section hidden"></section>
+    <section id="section-gps" class="section hidden"></section>
     <section id="section-frota" class="section hidden"></section>
+    <section id="section-ponto" class="section hidden"></section>
+    <section id="section-concursos" class="section hidden"></section>
+    <section id="section-afetacoes" class="section hidden"></section>
     <section id="section-equipamentos" class="section hidden"></section>
     <section id="section-comunicacoes" class="section hidden"></section>
     <section id="section-faturas" class="section hidden"></section>
@@ -1134,81 +1139,6 @@ const state = {
     faturas:   { search: '', estadoPag: '' }
   }
 };
-
-// ---------- DEPLOY TO GITHUB ----------
-const GITHUB_REPO = 'CarSanFer/siga-aceitar';
-
-// Mapeia nome do ficheiro → path no repositório
-function pathForFile(name) {
-  // Remove sufixos do tipo " (1)", " (2)" que o browser adiciona em downloads repetidos
-  // Ex: "index (3).html" → "index.html", "vercel (1).json" → "vercel.json"
-  let clean = name.replace(/\s*\(\d+\)(?=\.[^.]+$)/, '');
-  // Ficheiros que vão para subpastas
-  if (clean === 'analisar.js') return 'api/analisar.js';
-  if (clean.endsWith('.sql')) return 'migrations/' + clean;
-  // Resto fica na raiz
-  return clean;
-}
-
-async function deployToGitHub(input) {
-  const file = input.files[0];
-  if (!file) return;
-  const targetPath = pathForFile(file.name);
-
-  // Proteção: alertar se vai sobrescrever index.html com ficheiro não-HTML
-  const text = await file.text();
-  if (targetPath === 'index.html' && !text.trim().toLowerCase().startsWith('<!doctype html')) {
-    if (!confirm('⚠️ Este ficheiro não parece ser HTML mas vai ser enviado para index.html.\n\nIsto pode partir o site. Continuar?')) {
-      input.value = '';
-      return;
-    }
-  }
-
-  const btn = document.getElementById('btn-deploy');
-  const origText = btn.innerHTML;
-  btn.innerHTML = '⏳ ' + targetPath + '...';
-  btn.style.pointerEvents = 'none';
-  let token = localStorage.getItem('gh_token');
-  if (!token) {
-    token = prompt('GitHub Personal Access Token (scope: repo):');
-    if (!token) { btn.innerHTML = origText; btn.style.pointerEvents = ''; return; }
-    localStorage.setItem('gh_token', token.trim());
-  }
-  try {
-    const bytes = new TextEncoder().encode(text);
-    let binary = '';
-    const chunkSize = 8192;
-    for (let i = 0; i < bytes.length; i += chunkSize) {
-      binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
-    }
-    const encoded = btoa(binary);
-    const getResp = await fetch(`https://api.github.com/repos/${GITHUB_REPO}/contents/${targetPath}`, {
-      headers: { 'Authorization': `Bearer ${token}`, 'Accept': 'application/vnd.github+json' }
-    });
-    const existing = getResp.ok ? await getResp.json() : null;
-    const sha = existing?.sha;
-    const putResp = await fetch(`https://api.github.com/repos/${GITHUB_REPO}/contents/${targetPath}`, {
-      method: 'PUT',
-      headers: { 'Authorization': `Bearer ${token}`, 'Accept': 'application/vnd.github+json', 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        message: `Deploy ${targetPath} — ${new Date().toLocaleString('pt-PT')}`,
-        content: encoded,
-        ...(sha ? { sha } : {})
-      })
-    });
-    if (!putResp.ok) {
-      const err = await putResp.json();
-      throw new Error(err.message || 'Erro no deploy');
-    }
-    btn.innerHTML = '✅ ' + targetPath;
-    setTimeout(() => { btn.innerHTML = origText; btn.style.pointerEvents = ''; }, 3000);
-  } catch (e) {
-    alert('Erro no deploy: ' + e.message);
-    localStorage.removeItem('gh_token');
-    btn.innerHTML = origText;
-    btn.style.pointerEvents = '';
-  }
-}
 
 // ---------- UTILS ----------
 const $ = s => document.querySelector(s);
@@ -1477,9 +1407,13 @@ function navigate(section) {
   $$('.nav-link').forEach(l => l.classList.toggle('active', l.dataset.section === section));
   $$('.section').forEach(s => s.classList.add('hidden'));
   $('#section-' + section).classList.remove('hidden');
+  $('.main').classList.toggle('dash-mode', !!DASHBOARDS[section]);
 
   const renderers = {
     dashboard: renderDashboard,
+    sego: () => renderDash('sego'),
+    gps: () => renderDash('gps'),
+    ponto: () => renderDash('ponto'),
     concursos: renderConcursos,
     inspect: renderInspect,
     afetacoes: () => renderPlaceholder('afetacoes', 'Afetações', 'A incorporar o MCA existente. Estrutura base pronta em BD.'),
@@ -7240,6 +7174,74 @@ function renderPlaceholder(key, title, message) {
       </div>
     </div>
   `;
+}
+
+// ============================================================
+// DASHBOARDS EMBEBIDOS (SEGO, GPS, Ponto)
+// O código de cada dashboard está num ficheiro próprio, sem dados (ex.: dash-sego.html).
+// Os dados ficam no bucket privado 'dashboards' do Supabase (migração 023) e só são
+// lidos com sessão iniciada: leitura para utilizadores ativos, escrita só Superadmin.
+// NUNCA publicar no repositório um dashboard com dados embebidos.
+// ============================================================
+const DASHBOARDS = {
+  sego:  { titulo: 'SEGO',  src: 'dash-sego.html' },
+  gps:   { titulo: 'GPS',   src: null },
+  ponto: { titulo: 'Ponto', src: null }
+};
+const DASH_BUCKET = 'dashboards';
+
+// Ponte usada pelos dashboards (iframe da mesma origem): window.parent.sigaDash
+window.sigaDash = {
+  admin: () => isAdmin(),
+  async dados(key) {
+    if (!DASHBOARDS[key]) throw new Error('Dashboard desconhecido: ' + key);
+    const nome = key + '.json';
+    const { data: lista, error: e1 } = await sb.storage.from(DASH_BUCKET).list('', { search: nome });
+    if (e1) throw new Error(e1.message);
+    if (!(lista || []).some(f => f.name === nome)) return null;
+    const { data, error } = await sb.storage.from(DASH_BUCKET).download(nome);
+    if (error) throw new Error(error.message || 'Erro ao ler os dados');
+    return JSON.parse(await data.text());
+  },
+  async guardar(key, texto) {
+    if (!DASHBOARDS[key]) throw new Error('Dashboard desconhecido: ' + key);
+    if (!isAdmin()) throw new Error('Só o Superadmin pode carregar dados.');
+    JSON.parse(texto); // valida antes de enviar
+    const { error } = await sb.storage.from(DASH_BUCKET).upload(key + '.json',
+      new Blob([texto], { type: 'application/json' }),
+      { upsert: true, contentType: 'application/json', cacheControl: '0' });
+    if (error) throw new Error(error.message);
+    showToast('Dados do dashboard ' + DASHBOARDS[key].titulo + ' guardados', 'success');
+  }
+};
+
+function dashAjustarAltura() {
+  const nav = $('.navbar');
+  if (nav) document.documentElement.style.setProperty('--nav-h', nav.offsetHeight + 'px');
+}
+window.addEventListener('resize', dashAjustarAltura);
+
+function renderDash(key) {
+  const d = DASHBOARDS[key];
+  const el = $('#section-' + key);
+  dashAjustarAltura();
+  if (!d.src) {
+    el.innerHTML = `
+      <div style="padding:24px">
+        <div class="card">
+          <div class="placeholder">
+            <div class="icon">📊</div>
+            <h3>${d.titulo}</h3>
+            <p>Dashboard por integrar.</p>
+          </div>
+        </div>
+      </div>`;
+    return;
+  }
+  // Criado uma só vez: mantém filtros e evita voltar a descarregar os dados
+  if (!el.querySelector('iframe')) {
+    el.innerHTML = `<iframe class="dash-frame" src="${d.src}" title="Dashboard ${d.titulo}"></iframe>`;
+  }
 }
 
 // ============================================================
