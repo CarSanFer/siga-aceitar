@@ -893,12 +893,13 @@
         <span class="dot">●</span>
         <div class="brand-meta">
           <span class="subtitle">Sist. Integrado Gestão Aceitar</span>
-          <span class="app-version" title="Versão da aplicação">v2026.12.09-01h11</span>
+          <span class="app-version" title="Versão da aplicação">v2026.12.09-06h45</span>
         </div>
       </div>
       <div class="navbar-links" id="navbar-links">
         <button class="nav-link" data-section="sego">SEGO</button>
         <button class="nav-link" data-section="inspect">Inspect</button>
+        <button class="nav-link" data-section="dinspect">DInspect</button>
         <button class="nav-link" data-section="gps">GPS</button>
         <button class="nav-link" data-section="frota">Frota</button>
         <button class="nav-link" data-section="ponto">Ponto</button>
@@ -921,6 +922,7 @@
     <section id="section-dashboard" class="section"></section>
     <section id="section-sego" class="section hidden"></section>
     <section id="section-inspect" class="section hidden"></section>
+    <section id="section-dinspect" class="section hidden"></section>
     <section id="section-gps" class="section hidden"></section>
     <section id="section-frota" class="section hidden"></section>
     <section id="section-ponto" class="section hidden"></section>
@@ -1412,6 +1414,7 @@ function navigate(section) {
   const renderers = {
     dashboard: renderDashboard,
     sego: () => renderDash('sego'),
+    dinspect: () => renderDash('dinspect'),
     gps: () => renderDash('gps'),
     ponto: () => renderDash('ponto'),
     concursos: renderConcursos,
@@ -7184,17 +7187,56 @@ function renderPlaceholder(key, title, message) {
 // NUNCA publicar no repositório um dashboard com dados embebidos.
 // ============================================================
 const DASHBOARDS = {
-  sego:  { titulo: 'SEGO',  src: 'dash-sego.html' },
-  gps:   { titulo: 'GPS',   src: 'dash-gps.html' },
-  ponto: { titulo: 'Ponto', src: null }
+  sego:     { titulo: 'SEGO',     src: 'dash-sego.html' },
+  dinspect: { titulo: 'DInspect', src: 'dash-inspect.html', vivo: true },   // lê em direto, sem bucket
+  gps:      { titulo: 'GPS',      src: 'dash-gps.html' },
+  ponto:    { titulo: 'Ponto',    src: 'dash-ponto.html', soAdmin: true }   // dados pessoais: só Superadmin
 };
 const DASH_BUCKET = 'dashboards';
 
 // Ponte usada pelos dashboards (iframe da mesma origem): window.parent.sigaDash
 window.sigaDash = {
   admin: () => isAdmin(),
+  // Leitura em direto do módulo Inspect (só as colunas necessárias; sem email, telefone, NIF,
+  // morada nem dados de faturação). Autor dos follow-ups reduzido ao nome do utilizador.
+  async inspect() {
+    const colsPed = ['id', 'id_pedido', 'referencia', 'idfic', 'cliente', 'localizacao', 'latitude', 'longitude',
+      'data_pedido', 'tipo_servico', 'canal_origem', 'estado', 'notas', 'valor_sem_iva', 'valor_adjudicado', 'custo',
+      'motivo_nao_adjudicacao', 'ignorar_duplicado', 'data_abertura', 'data_pendente', 'data_envio', 'data_adjudicacao',
+      'data_nao_adjudicacao', 'data_agendada', 'data_realizacao', 'data_relatorio', 'data_fechado', 'data_cancelado',
+      'fat1_valor', 'fat1_enviada', 'fat1_pago', 'fat2_valor', 'fat2_enviada', 'fat2_pago', 'created_at', 'updated_at'].join(',');
+    const lerTudo = async (tabela, cols, ordem) => {
+      const out = []; const passo = 1000;
+      for (let de = 0; ; de += passo) {
+        const { data, error } = await sb.from(tabela).select(cols).order(ordem, { ascending: true }).range(de, de + passo - 1);
+        if (error) throw new Error(tabela + ': ' + error.message);
+        out.push(...(data || []));
+        if (!data || data.length < passo) break;
+      }
+      return out;
+    };
+    const [pedidos, anexos, followups, equipamentos, utilizadores] = await Promise.all([
+      lerTudo('inspect_pedidos', colsPed, 'created_at'),
+      lerTudo('inspect_anexos', 'pedido_id,tipo,mime_type,tamanho_bytes,created_at', 'created_at'),
+      lerTudo('inspect_followups', 'inspect_id,data,meio,info,created_by,created_at', 'created_at'),
+      lerTudo('inspect_equipamentos', 'data_compra,designacao,marca,referencia,valor,fornecedor', 'data_compra'),
+      lerTudo('siga_users', 'email,nome,papel,ativo', 'nome')
+    ]);
+    const nomePorEmail = {};
+    utilizadores.forEach(u => { nomePorEmail[(u.email || '').toLowerCase()] = u.nome; });
+    return {
+      gerado: new Date().toISOString(),
+      pedidos,
+      anexos,
+      followups: followups.map(f => ({ inspect_id: f.inspect_id, data: f.data, meio: f.meio, info: f.info, created_at: f.created_at,
+        autor: nomePorEmail[(f.created_by || '').toLowerCase()] || (f.created_by ? f.created_by.split('@')[0] : 'Utilizador') })),
+      equipamentos,
+      utilizadores: utilizadores.map(u => ({ nome: u.nome, papel: u.papel, ativo: u.ativo }))
+    };
+  },
   async dados(key) {
     if (!DASHBOARDS[key]) throw new Error('Dashboard desconhecido: ' + key);
+    if (DASHBOARDS[key].soAdmin && !isAdmin()) throw new Error('Acesso reservado ao Superadmin.');
     const nome = key + '.json';
     const { data: lista, error: e1 } = await sb.storage.from(DASH_BUCKET).list('', { search: nome });
     if (e1) throw new Error(e1.message);
@@ -7225,6 +7267,19 @@ function renderDash(key) {
   const d = DASHBOARDS[key];
   const el = $('#section-' + key);
   dashAjustarAltura();
+  if (d.soAdmin && !isAdmin()) {
+    el.innerHTML = `
+      <div style="padding:24px">
+        <div class="card">
+          <div class="placeholder">
+            <div class="icon">🔒</div>
+            <h3>${d.titulo}</h3>
+            <p>Acesso reservado ao Superadmin.</p>
+          </div>
+        </div>
+      </div>`;
+    return;
+  }
   if (!d.src) {
     el.innerHTML = `
       <div style="padding:24px">
