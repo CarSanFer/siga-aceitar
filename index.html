@@ -893,7 +893,7 @@
         <span class="dot">●</span>
         <div class="brand-meta">
           <span class="subtitle">Sist. Integrado Gestão Aceitar</span>
-          <span class="app-version" title="Versão da aplicação">v2026.12.09-06h45</span>
+          <span class="app-version" title="Versão da aplicação">v2026.12.09-11h15</span>
         </div>
       </div>
       <div class="navbar-links" id="navbar-links">
@@ -901,6 +901,7 @@
         <button class="nav-link" data-section="inspect">Inspect</button>
         <button class="nav-link" data-section="dinspect">DInspect</button>
         <button class="nav-link" data-section="gps">GPS</button>
+        <button class="nav-link" data-section="viaverde">Via Verde</button>
         <button class="nav-link" data-section="frota">Frota</button>
         <button class="nav-link" data-section="ponto">Ponto</button>
         <button class="nav-link" data-section="concursos">Concursos</button>
@@ -924,6 +925,7 @@
     <section id="section-inspect" class="section hidden"></section>
     <section id="section-dinspect" class="section hidden"></section>
     <section id="section-gps" class="section hidden"></section>
+    <section id="section-viaverde" class="section hidden"></section>
     <section id="section-frota" class="section hidden"></section>
     <section id="section-ponto" class="section hidden"></section>
     <section id="section-concursos" class="section hidden"></section>
@@ -1416,6 +1418,7 @@ function navigate(section) {
     sego: () => renderDash('sego'),
     dinspect: () => renderDash('dinspect'),
     gps: () => renderDash('gps'),
+    viaverde: () => renderDash('viaverde'),
     ponto: () => renderDash('ponto'),
     concursos: renderConcursos,
     inspect: renderInspect,
@@ -7190,6 +7193,7 @@ const DASHBOARDS = {
   sego:     { titulo: 'SEGO',     src: 'dash-sego.html' },
   dinspect: { titulo: 'DInspect', src: 'dash-inspect.html', vivo: true },   // lê em direto, sem bucket
   gps:      { titulo: 'GPS',      src: 'dash-gps.html' },
+  viaverde: { titulo: 'Via Verde', src: 'dash-viaverde.html' },
   ponto:    { titulo: 'Ponto',    src: 'dash-ponto.html', soAdmin: true }   // dados pessoais: só Superadmin
 };
 const DASH_BUCKET = 'dashboards';
