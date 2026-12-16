@@ -893,7 +893,7 @@
         <span class="dot">●</span>
         <div class="brand-meta">
           <span class="subtitle">Sist. Integrado Gestão Aceitar</span>
-          <span class="app-version" title="Versão da aplicação">v2026.12.09-13h20</span>
+          <span class="app-version" title="Versão da aplicação">v2026.12.16-13h20</span>
         </div>
       </div>
       <div class="navbar-links" id="navbar-links">
@@ -6185,7 +6185,7 @@ function openFrotaModal(id) {
                 <input class="form-control" id="frota-kmsmes" value="" disabled style="background:var(--bg-muted)">
               </div>
             </div>
-            <div class="form-row">
+            <div class="form-row-3">
               <div class="form-group">
                 <label>Valor Km + (€)</label>
                 <input type="text" inputmode="decimal" class="form-control" name="valor_km_mais" data-decimals="2" value="${fmtInputNumber(v.valor_km_mais, 2)}" placeholder="custo por km a mais" onblur="numInputBlur(this)">
@@ -6193,6 +6193,10 @@ function openFrotaModal(id) {
               <div class="form-group">
                 <label>Valor Km − (€)</label>
                 <input type="text" inputmode="decimal" class="form-control" name="valor_km_menos" data-decimals="2" value="${fmtInputNumber(v.valor_km_menos, 2)}" placeholder="crédito por km a menos" onblur="numInputBlur(this)">
+              </div>
+              <div class="form-group">
+                <label title="Multiplicador do Km+ quando o excesso de kms ultrapassa 25% dos contratados">Agravamento Km+ (> 25%)</label>
+                <input type="text" inputmode="decimal" class="form-control" name="agravamento_km_mais" data-decimals="2" value="${fmtInputNumber(v.agravamento_km_mais, 2)}" placeholder="??" onblur="numInputBlur(this)">
               </div>
             </div>
             <div class="form-row">
@@ -6306,13 +6310,13 @@ async function saveFrota(id) {
   });
   if (!rec.matricula) { showToast('Matrícula obrigatória', 'error'); return; }
 
-  ['kms_contratados','valor_km_mais','valor_km_menos','mensalidade','mensalidade_gps','seguro_valor'].forEach(k => {
+  ['kms_contratados','valor_km_mais','valor_km_menos','agravamento_km_mais','mensalidade','mensalidade_gps','seguro_valor'].forEach(k => {
     if (rec[k]) { const n = parseNumPT(rec[k]); rec[k] = isNaN(n) ? null : n; }
   });
 
   // Se própria, limpa campos de contrato
   if (rec.tipo === 'Própria') {
-    ['empresa','inicio_contrato','fim_contrato','kms_contratados','valor_km_mais','valor_km_menos','mensalidade','mensalidade_gps'].forEach(k => rec[k] = null);
+    ['empresa','inicio_contrato','fim_contrato','kms_contratados','valor_km_mais','valor_km_menos','agravamento_km_mais','mensalidade','mensalidade_gps'].forEach(k => rec[k] = null);
   }
 
   // Insert/Update da viatura (sem o anexo ainda)
@@ -6415,6 +6419,7 @@ function openFrotaDetail(id) {
         ${isContrato ? `
           <div><label class="text-small text-muted">Kms contratados</label><div>${fmtNumber(v.kms_contratados)}</div></div>
           <div><label class="text-small text-muted">Kms/mês</label><div>${fmtNumber(d.kmsMes)}</div></div>
+          <div><label class="text-small text-muted">Agravamento Km+ (> 25%)</label><div>${Number(v.agravamento_km_mais) > 0 ? '×' + fmtInputNumber(v.agravamento_km_mais, 2) : '??'}</div></div>
           <div><label class="text-small text-muted">Mensalidade</label><div>${fmtCurrency(v.mensalidade)}${v.mensalidade_gps ? ' + ' + fmtCurrency(v.mensalidade_gps) + ' GPS' : ''}</div></div>
         ` : ''}
         <div><label class="text-small text-muted">Seguro</label><div>${v.seguro_valor ? fmtCurrency(v.seguro_valor) + (v.seguro_periodicidade ? ' / ' + escapeHtml(v.seguro_periodicidade) : '') : '—'}</div></div>
@@ -6543,7 +6548,7 @@ function openControloModal(viaturaId, fromView) {
       Desvio: <strong style="color:${r.desvio>0?'var(--danger)':'var(--success)'}">${fmtNumber(r.desvio, true)}</strong><br>
       Custo no momento: <strong>${fmtCurrency(r.custo_momento)}</strong><br>
       Projeção fim do contrato: <strong>${fmtNumber(r.kms_extrapolados)} km</strong> ·
-      Custo estimado: <strong style="color:${r.custo_extrapolado>0?'var(--danger)':'var(--success)'}">${fmtCurrency(r.custo_extrapolado)}</strong>`;
+      Custo estimado: <strong style="color:${r.custo_extrapolado>0?'var(--danger)':'var(--success)'}">${fmtCurrency(r.custo_extrapolado)}</strong>${r.agravamento !== 1 ? ` <span class="text-small text-muted">(excesso > 25% · Km+ ×${fmtInputNumber(r.agravamento, 2)})</span>` : ''}`;
   };
   $('#ctrl-data').addEventListener('input', calc);
   $('#ctrl-kms').addEventListener('input', calc);
@@ -6597,9 +6602,11 @@ function computeControlo(v, dataControlo, kmsAtuais) {
   const kms_extrapolados = kmsAtuais * (totalDias / decorridoDias);
   const desvioFim = kms_extrapolados - v.kms_contratados;
   const taxaFim = desvioFim > 0 ? (v.valor_km_mais || 0) : (v.valor_km_menos || 0);
-  const custo_extrapolado = desvioFim * taxaFim;
+  // Agravamento contratual: excesso > 25% dos kms contratados → totalidade do excesso a Km+ × agravamento
+  const agravamento = (desvioFim > 0.25 * v.kms_contratados && Number(v.agravamento_km_mais) > 0) ? Number(v.agravamento_km_mais) : 1;
+  const custo_extrapolado = desvioFim * taxaFim * agravamento;
 
-  return { kms_previstos, desvio, custo_momento, kms_extrapolados, custo_extrapolado };
+  return { kms_previstos, desvio, custo_momento, kms_extrapolados, custo_extrapolado, agravamento };
 }
 
 async function deleteControlo(id, viaturaId) {
@@ -7133,6 +7140,7 @@ function exportFrota() {
     { key: 'kms_contratados', label: 'Kms Contratados' },
     { key: 'valor_km_mais', label: 'Valor Km+ (€)' },
     { key: 'valor_km_menos', label: 'Valor Km- (€)' },
+    { key: 'agravamento_km_mais', label: 'Agravamento Km+ (> 25%)', format: x => Number(x) > 0 ? x : '??' },
     { key: 'mensalidade', label: 'Mensalidade (€)' },
     { key: 'mensalidade_gps', label: 'Mensalidade GPS (€)' },
     { key: 'seguro_valor', label: 'Seguro (€)' },
