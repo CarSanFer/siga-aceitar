@@ -893,7 +893,7 @@
         <span class="dot">●</span>
         <div class="brand-meta">
           <span class="subtitle">Sist. Integrado Gestão Aceitar</span>
-          <span class="app-version" title="Versão da aplicação">v2026.12.16-17h30</span>
+          <span class="app-version" title="Versão da aplicação">v2026.12.16-18h15</span>
         </div>
       </div>
       <div class="navbar-links" id="navbar-links">
@@ -5857,30 +5857,27 @@ function renderFrotaControlo() {
               <th class="cen">Matrícula</th>
               <th>Viatura</th>
               <th>Utilizador</th>
-              <th class="num">Kms atuais</th>
-              <th class="num">Kms previstos</th>
+              <th class="num">Dias Contrato</th>
+              <th class="num">Kms Reais</th>
+              <th class="num">Kms Previstos</th>
               <th class="num">Desvio</th>
-              <th class="num">Custo momento</th>
-              <th class="num">Kms fim (est.)</th>
-              <th class="num">Custo fim (est.)</th>
+              <th class="num">Média (km/dia)</th>
+              <th class="num">Previsão Final</th>
+              <th class="num">Custo Estimado</th>
               ${isAdmin() ? '<th></th>' : ''}
             </tr>
+            ${frotaCtrlFormulaRow(3, isAdmin() ? 1 : 0)}
           </thead>
           <tbody>
             ${controlos.length === 0
-              ? `<tr class="empty-row"><td colspan="${isAdmin()?11:10}">Sem controlos registados</td></tr>`
+              ? `<tr class="empty-row"><td colspan="${isAdmin()?12:11}">Sem controlos registados</td></tr>`
               : controlos.map(c => `
                 <tr class="clickable" onclick="openFrotaDetail('${c.viatura_id}')">
                   <td class="cen">${fmtDate(c.data_controlo)}</td>
                   <td class="cen"><strong>${escapeHtml(c.matricula)}</strong></td>
                   <td class="cen">${escapeHtml(c.viatura)}</td>
                   <td>${escapeHtml(c.utilizador)}</td>
-                  <td class="num">${fmtNumber(c.kms_atuais)}</td>
-                  <td class="num">${fmtNumber(c.kms_previstos)}</td>
-                  <td class="num" style="color:${c.desvio > 0 ? 'var(--danger)' : 'var(--success)'};font-weight:600">${fmtNumber(c.desvio, true)}</td>
-                  <td class="num">${fmtCurrency(c.custo_momento)}</td>
-                  <td class="num">${fmtNumber(c.kms_extrapolados)}</td>
-                  <td class="num" style="color:${c.custo_extrapolado > 0 ? 'var(--danger)' : 'var(--success)'};font-weight:600">${fmtCurrency(c.custo_extrapolado)}</td>
+                  ${frotaCtrlCells(c, vmap[c.viatura_id])}
                   ${isAdmin() ? `<td onclick="event.stopPropagation()"><button class="btn btn-ghost btn-sm" style="color:var(--danger)" onclick="deleteControlo('${c.id}','${c.viatura_id}')">🗑</button></td>` : ''}
                 </tr>
               `).join('')}
@@ -6397,6 +6394,61 @@ async function deleteFrota(id) {
   showToast('Viatura eliminada', 'success');
 }
 
+// ===== Controlo de kms: modelo de cálculo (resumo do contrato + linhas) =====
+const FROTA_CTRL_FORMULAS = ['', 'Data − Início', '', 'Contratados × Dias ÷ Dias totais', 'Reais − Previstos', 'Reais ÷ Dias', 'Média × Dias totais', 'Excesso × Km+ × Agrav. (se > 25%)'];
+const frotaCtrlFormulaRow = (antes, depois) => `<tr>${'<th></th>'.repeat(antes)}${FROTA_CTRL_FORMULAS.map(t => `<th class="${t ? 'num' : ''}" style="font-weight:400;font-style:italic;text-transform:none;color:var(--text-muted)">${t}</th>`).join('')}${'<th></th>'.repeat(depois)}</tr>`;
+
+function frotaCtrlCalc(c, v) {
+  const dias = v && v.inicio_contrato ? Math.round((new Date(c.data_controlo) - new Date(v.inicio_contrato)) / 86400000) : null;
+  const media = dias > 0 ? Number(c.kms_atuais) / dias : null;
+  const limite = v && v.kms_contratados ? v.kms_contratados * 1.25 : null;
+  const acimaLimite = limite !== null && Number(c.kms_extrapolados) > limite;
+  const agrav = (acimaLimite && Number(v.agravamento_km_mais) > 0) ? Number(v.agravamento_km_mais) : 1;
+  return { dias, media, acimaLimite, agrav };
+}
+
+function frotaCtrlCells(c, v) {
+  const k = frotaCtrlCalc(c, v);
+  return `
+    <td class="num">${fmtNumber(k.dias)}</td>
+    <td class="num">${fmtNumber(c.kms_atuais)}</td>
+    <td class="num">${fmtNumber(c.kms_previstos)}</td>
+    <td class="num" style="color:${c.desvio > 0 ? 'var(--danger)' : 'var(--success)'}">${fmtNumber(c.desvio, true)}</td>
+    <td class="num">${fmtNumber(k.media)}</td>
+    <td class="num" style="${k.acimaLimite ? 'color:var(--danger);font-weight:600' : ''}">${fmtNumber(c.kms_extrapolados)}</td>
+    <td class="num" style="color:${c.custo_extrapolado > 0 ? 'var(--danger)' : 'var(--success)'};font-weight:600">${fmtCurrency(c.custo_extrapolado)}${k.agrav !== 1 ? `<div class="text-small" style="font-weight:400;color:var(--text-muted)">×${fmtInputNumber(k.agrav, 2)}</div>` : ''}</td>`;
+}
+
+function frotaCtrlResumo(v) {
+  if (!v.inicio_contrato || !v.fim_contrato || !v.kms_contratados) return '';
+  const d = frotaCalcDerived(v);
+  const diasTot = Math.round((new Date(v.fim_contrato) - new Date(v.inicio_contrato)) / 86400000);
+  const agr = Number(v.agravamento_km_mais) > 0 ? '×' + fmtInputNumber(v.agravamento_km_mais, 2) : '??';
+  const eur = x => x === null || x === undefined ? '—' : fmtInputNumber(x, 2) + ' €';
+  return `
+    <div class="table-wrapper" style="margin-bottom:16px">
+      <table class="data-table">
+        <thead>
+          <tr><th colspan="4" class="cen">Datas</th><th colspan="3" class="cen">Kms Contratados</th><th colspan="4" class="cen">Excesso de Kms</th></tr>
+          <tr>
+            <th class="cen">Início</th><th class="cen">Fim</th><th class="num">Meses</th><th class="num">Dias</th>
+            <th class="num">Total</th><th class="num">Por Mês</th><th class="num">Por Dia</th>
+            <th class="num">Km+</th><th class="num">Km−</th><th class="num">Agravamento</th><th class="num">Limite (+25%)</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td class="cen">${fmtDate(v.inicio_contrato)}</td><td class="cen">${fmtDate(v.fim_contrato)}</td>
+            <td class="num">${fmtNumber(d.mesesContrato)}</td><td class="num">${fmtNumber(diasTot)}</td>
+            <td class="num"><strong>${fmtNumber(v.kms_contratados)}</strong></td><td class="num">${fmtNumber(d.kmsMes)}</td><td class="num">${fmtNumber(v.kms_contratados / diasTot)}</td>
+            <td class="num">${eur(v.valor_km_mais)}</td><td class="num">${eur(v.valor_km_menos)}</td><td class="num">${agr}</td>
+            <td class="num"><strong>${fmtNumber(v.kms_contratados * 1.25)}</strong></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>`;
+}
+
 function openFrotaDetail(id) {
   const v = state.data.frota.find(x => x.id === id);
   if (!v) return;
@@ -6451,31 +6503,29 @@ function openFrotaDetail(id) {
           <label style="font-weight:600;color:var(--navy)">Controlos de Kms</label>
           ${canEdit() ? `<button class="btn btn-gold btn-sm" onclick="openControloModal('${id}')">+ Novo Controlo</button>` : ''}
         </div>
+        ${frotaCtrlResumo(v)}
         ${controlos.length === 0 ? `<div class="text-small text-muted">Ainda sem controlos registados.</div>` : `
           <div class="table-wrapper">
             <table class="data-table">
               <thead>
                 <tr>
                   <th>Data</th>
-                  <th class="num">Kms atuais</th>
-                  <th class="num">Kms previstos</th>
+                  <th class="num">Dias Contrato</th>
+                  <th class="num">Kms Reais</th>
+                  <th class="num">Kms Previstos</th>
                   <th class="num">Desvio</th>
-                  <th class="num">Custo momento</th>
-                  <th class="num">Kms fim (est.)</th>
-                  <th class="num">Custo fim (est.)</th>
+                  <th class="num">Média (km/dia)</th>
+                  <th class="num">Previsão Final</th>
+                  <th class="num">Custo Estimado</th>
                   ${isAdmin() ? '<th></th>' : ''}
                 </tr>
+                ${frotaCtrlFormulaRow(0, isAdmin() ? 1 : 0)}
               </thead>
               <tbody>
                 ${controlos.map(c => `
                   <tr>
                     <td>${fmtDate(c.data_controlo)}</td>
-                    <td class="num">${fmtNumber(c.kms_atuais)}</td>
-                    <td class="num">${fmtNumber(c.kms_previstos)}</td>
-                    <td class="num" style="color:${c.desvio > 0 ? 'var(--danger)' : 'var(--success)'}">${fmtNumber(c.desvio, true)}</td>
-                    <td class="num">${fmtCurrency(c.custo_momento)}</td>
-                    <td class="num">${fmtNumber(c.kms_extrapolados)}</td>
-                    <td class="num" style="color:${c.custo_extrapolado > 0 ? 'var(--danger)' : 'var(--success)'};font-weight:600">${fmtCurrency(c.custo_extrapolado)}</td>
+                    ${frotaCtrlCells(c, v)}
                     ${isAdmin() ? `<td onclick="event.stopPropagation()"><button class="btn btn-ghost btn-sm" style="color:var(--danger)" onclick="deleteControlo('${c.id}','${id}')">🗑</button></td>` : ''}
                   </tr>
                 `).join('')}
