@@ -893,7 +893,7 @@
         <span class="dot">●</span>
         <div class="brand-meta">
           <span class="subtitle">Sist. Integrado Gestão Aceitar</span>
-          <span class="app-version" title="Versão da aplicação">v2026.12.16-13h20</span>
+          <span class="app-version" title="Versão da aplicação">v2026.12.16-17h30</span>
         </div>
       </div>
       <div class="navbar-links" id="navbar-links">
@@ -6096,7 +6096,7 @@ function openFrotaModal(id) {
         <button type="button" class="tab-btn active" data-tab="identificacao" onclick="switchFrotaFormTab('identificacao')">Identificação</button>
         <button type="button" class="tab-btn" data-tab="contrato" id="ftab-btn-contrato" onclick="switchFrotaFormTab('contrato')" style="display:${isContrato?'':'none'}">Contrato</button>
         <button type="button" class="tab-btn" data-tab="valores" onclick="switchFrotaFormTab('valores')">Valores</button>
-        <button type="button" class="tab-btn" data-tab="extras" onclick="switchFrotaFormTab('extras')">Extras</button>
+        <button type="button" class="tab-btn" data-tab="proposta" onclick="switchFrotaFormTab('proposta')">Proposta</button>
       </div>
       <form id="form-frota" onsubmit="return false">
 
@@ -6230,8 +6230,8 @@ function openFrotaModal(id) {
         </div>
 
         <!-- ===== Extras ===== -->
-        <div class="frota-form-pane" data-tab="extras" style="display:none">
-          <div class="text-small text-muted" style="padding:24px 0;text-align:center">Sem conteúdo — a definir.</div>
+        <div class="frota-form-pane" data-tab="proposta" style="display:none">
+          ${frotaPropostaForm(v)}
         </div>
 
       </form>
@@ -6304,10 +6304,13 @@ async function saveFrota(id) {
   const file = fileInput && fileInput.files && fileInput.files[0] ? fileInput.files[0] : null;
 
   const rec = {};
+  const prop = {};
   new FormData(form).forEach((val, key) => {
     if (key === 'contrato_file') return; // tratado à parte
+    if (key.startsWith('prop__')) { const t = String(val).trim(); if (t) prop[key.slice(6)] = t; return; }
     rec[key] = val === '' ? null : val;
   });
+  rec.proposta = Object.keys(prop).length ? prop : null;
   if (!rec.matricula) { showToast('Matrícula obrigatória', 'error'); return; }
 
   ['kms_contratados','valor_km_mais','valor_km_menos','agravamento_km_mais','mensalidade','mensalidade_gps','seguro_valor'].forEach(k => {
@@ -6440,6 +6443,10 @@ function openFrotaDetail(id) {
       ` : ''}
 
       ${isContrato ? `
+        <details class="mb-lg" style="border-top:1px solid var(--border-light);padding-top:16px">
+          <summary style="font-weight:600;color:var(--navy);cursor:pointer;margin-bottom:12px">Proposta</summary>
+          ${frotaPropostaView(v)}
+        </details>
         <div style="display:flex;justify-content:space-between;align-items:center;border-top:1px solid var(--border-light);padding-top:16px;margin-bottom:12px">
           <label style="font-weight:600;color:var(--navy)">Controlos de Kms</label>
           ${canEdit() ? `<button class="btn btn-gold btn-sm" onclick="openControloModal('${id}')">+ Novo Controlo</button>` : ''}
@@ -6577,6 +6584,39 @@ function openControloModal(viaturaId, fromView) {
     if (fromView) renderFrota(); else openFrotaDetail(vv.id);
     showToast('Controlo registado', 'success');
   };
+}
+
+// Campos da proposta/contrato (coluna frota.proposta, jsonb)
+const FROTA_PROPOSTA_GRUPOS = [
+  { t: 'Identificação', c: [['proposta_n','Nº Proposta'],['contrato_n','Nº Contrato'],['proposta_data','Data da Proposta'],['versao','Versão'],['cor','Cor'],['chassis','Chassis'],['pvp','PVP']] },
+  { t: 'Condições', c: [['km_tecnica','Km Técnica Máxima'],['pneus','Pneus'],['taxa','Tipo de Taxa'],['despesas_admin','Despesas Administrativas'],['total','Renda Total'],['renda','Decomposição da Renda']] },
+  { t: 'Seguro', c: [['seguro_rc','Responsabilidade Civil'],['seguro_dp','Danos Próprios'],['seguro_ocupantes','Ocupantes']] },
+  { t: 'Veículo de Substituição', c: [['vs_manutencao','Manutenção'],['vs_avaria','Avaria'],['vs_sinistro','Sinistro'],['vs_roubo','Roubo']] },
+  { t: 'Serviços e Opcionais', c: [['servicos','Serviços Contratados',1],['outros_servicos','Outros Serviços',1],['opcionais','Opcionais',1]] }
+];
+const frotaPropSub = t => `<div style="font-weight:600;color:var(--navy);margin:14px 0 8px">${t}</div>`;
+
+function frotaPropostaForm(v) {
+  const p = v.proposta || {};
+  return FROTA_PROPOSTA_GRUPOS.map((g, gi) => {
+    const curtos = g.c.filter(c => !c[2]), longos = g.c.filter(c => c[2]);
+    return `${gi === 0 ? frotaPropSub(g.t).replace('margin:14px','margin:0') : frotaPropSub(g.t)}
+      ${curtos.length ? `<div class="form-row-3">${curtos.map(([k, l]) => `
+        <div class="form-group"><label>${l}</label><input class="form-control" name="prop__${k}" value="${escapeHtml(p[k] || '')}"></div>`).join('')}</div>` : ''}
+      ${longos.map(([k, l]) => `
+        <div class="form-group"><label>${l}</label><textarea class="form-control" name="prop__${k}" rows="2">${escapeHtml(p[k] || '')}</textarea></div>`).join('')}`;
+  }).join('');
+}
+
+function frotaPropostaView(v) {
+  const p = v.proposta || {};
+  if (!Object.keys(p).length) return `<div class="text-small text-muted">Sem dados da proposta.</div>`;
+  return FROTA_PROPOSTA_GRUPOS.map((g, gi) => `
+    ${gi === 0 ? frotaPropSub(g.t).replace('margin:14px','margin:0') : frotaPropSub(g.t)}
+    <div class="form-row-3">${g.c.filter(c => !c[2]).map(([k, l]) => `
+      <div><label class="text-small text-muted">${l}</label><div>${p[k] ? escapeHtml(p[k]) : '—'}</div></div>`).join('')}</div>
+    ${g.c.filter(c => c[2]).map(([k, l]) => `
+      <div style="margin-top:8px"><label class="text-small text-muted">${l}</label><div>${p[k] ? escapeHtml(p[k]) : '—'}</div></div>`).join('')}`).join('');
 }
 
 // Calcula métricas de um controlo de kms
