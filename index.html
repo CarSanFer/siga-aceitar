@@ -282,6 +282,7 @@
       letter-spacing: 0.3px;
     }
     .user-badge.superadmin { background: var(--gold); color: var(--navy-dark); }
+    .user-badge.admin { background: #e0b860; color: var(--navy-dark); }
     .user-badge.editor { background: #c9a24a; color: var(--navy-dark); }
     .user-badge.leitor { background: rgba(255,255,255,0.15); color: white; }
     .app-version {
@@ -893,7 +894,7 @@
         <span class="dot">●</span>
         <div class="brand-meta">
           <span class="subtitle">Sist. Integrado Gestão Aceitar</span>
-          <span class="app-version" title="Versão da aplicação">v2026.12.16-18h15</span>
+          <span class="app-version" title="Versão da aplicação">v2026.12.27-20h30</span>
         </div>
       </div>
       <div class="navbar-links" id="navbar-links">
@@ -910,6 +911,7 @@
         <button class="nav-link" data-section="equipamentos">Equipamentos</button>
         <button class="nav-link" data-section="comunicacoes">Comunicações</button>
         <button class="nav-link" data-section="faturas">Faturas e Pagamentos</button>
+        <button class="nav-link" data-section="pwd" style="display:none">Pwd</button>
       </div>
       <div class="navbar-user">
         <span id="user-name"></span>
@@ -935,6 +937,7 @@
     <section id="section-equipamentos" class="section hidden"></section>
     <section id="section-comunicacoes" class="section hidden"></section>
     <section id="section-faturas" class="section hidden"></section>
+    <section id="section-pwd" class="section hidden"></section>
   </main>
 </div>
 
@@ -1311,7 +1314,7 @@ function isAdmin() {
   return state.userRole === 'superadmin';
 }
 function canEdit() {
-  return state.userRole === 'superadmin' || state.userRole === 'editor';
+  return state.userRole === 'superadmin' || state.userRole === 'admin' || state.userRole === 'editor';
 }
 
 // ---------- AUTH ----------
@@ -1429,7 +1432,8 @@ function navigate(section) {
     frota: renderFrota,
     equipamentos: () => renderPlaceholder('equipamentos', 'Equipamentos', 'Módulo em desenvolvimento. Gestão de licenças e custos.'),
     comunicacoes: () => renderPlaceholder('comunicacoes', 'Comunicações', 'Módulo em desenvolvimento. Gestão de números e custos.'),
-    faturas: renderFaturas
+    faturas: renderFaturas,
+    pwd: renderPwd
   };
   try {
     (renderers[section] || (() => {}))();
@@ -7258,6 +7262,309 @@ function exportFrotaDespesas() {
   ], 'siga_frota_despesas_' + new Date().toISOString().slice(0,10) + '.xlsx');
 }
 
+// ===================== PWD (registo de passwords · só Superadmin) =====================
+const PWD_TIPOS = {
+  'Microsoft 365':        [['tenant','Tenant / Domínio'],['licenca','Licença'],['mfa','MFA (Método)']],
+  'Email':                [['servidor','Servidor (IMAP/SMTP)'],['portas','Portas'],['fornecedor','Fornecedor']],
+  'Domínio / Alojamento': [['registrador','Registrador / Fornecedor'],['painel','Painel de Gestão'],['dns','Servidores DNS']],
+  'Site / Portal':        [['entidade','Entidade'],['n_cliente','Nº Cliente / Conta']],
+  'Portal Público':       [['entidade','Entidade (AT, Seg. Social, BASE…)'],['n_cliente','NIF / NISS'],['senha2','Senha Secundária / PIN',1]],
+  'Banco / Pagamentos':   [['entidade','Banco / Entidade'],['n_cliente','Nº Contrato / Adesão'],['senha2','Código / PIN Adicional',1]],
+  'Software / Licença':   [['fornecedor','Fornecedor'],['chave','Chave de Licença',1],['n_licencas','Nº Licenças']],
+  'Rede / Wi-Fi':         [['ssid','SSID'],['encriptacao','Encriptação'],['local','Local']],
+  'Equipamento':          [['ip','IP / Endereço'],['modelo','Modelo'],['local','Local']],
+  'Outro':                []
+};
+
+async function loadPwd() {
+  const { data, error } = await sb.from('passwords').select('*').order('nome');
+  if (error) throw error;
+  state.data.pwd = data || [];
+  state.pwdLoaded = true;
+}
+
+function pwdRenovacaoEstado(r) {
+  if (!r.data_renovacao) return null;
+  const hoje = new Date(new Date().toISOString().slice(0, 10));
+  const dias = Math.round((new Date(r.data_renovacao) - hoje) / 86400000);
+  return { dias, vencida: dias < 0, proxima: dias >= 0 && dias <= 60 };
+}
+
+function pwdCopiar(texto, rotulo) {
+  if (!texto) return;
+  navigator.clipboard.writeText(texto)
+    .then(() => showToast((rotulo || 'Valor') + ' copiado', 'success'))
+    .catch(() => showToast('Não foi possível copiar', 'error'));
+}
+function pwdCopiarCampo(id, campo) {
+  const r = (state.data.pwd || []).find(x => x.id === id);
+  if (r) pwdCopiar(r[campo], campo === 'password' ? 'Password' : 'Login');
+}
+function pwdToggleVer(id) {
+  if (!state.ui) state.ui = {};
+  if (!state.ui.pwdVer) state.ui.pwdVer = {};
+  state.ui.pwdVer[id] = !state.ui.pwdVer[id];
+  renderPwd();
+}
+function togglePwdLista() {
+  if (!state.ui) state.ui = {};
+  state.ui.pwdExpanded = !state.ui.pwdExpanded;
+  renderPwd();
+}
+
+function renderPwd() {
+  const sec = $('#section-pwd');
+  if (!isAdmin()) { sec.innerHTML = `<div class="card" style="padding:24px">Acesso reservado ao Superadmin.</div>`; return; }
+  if (!state.pwdLoaded) {
+    sec.innerHTML = `<div class="card text-muted" style="padding:24px">A carregar…</div>`;
+    loadPwd().then(renderPwd).catch(e => { sec.innerHTML = `<div class="card" style="padding:24px">Erro ao carregar: ${escapeHtml(e.message)}</div>`; });
+    return;
+  }
+  if (!state.filters.pwd) state.filters.pwd = { search: '', tipo: '' };
+  if (!state.ui) state.ui = {};
+  const f = state.filters.pwd;
+  const ver = state.ui.pwdVer || {};
+  const todos = state.data.pwd || [];
+
+  let rows = todos.slice().sort((a, b) => (a.tipo || '').localeCompare(b.tipo || '') || (a.nome || '').localeCompare(b.nome || ''));
+  if (f.search) {
+    const q = f.search.toLowerCase();
+    rows = rows.filter(r => [r.nome, r.tipo, r.login, r.url, r.responsavel, r.observacoes, ...Object.values(r.campos || {})]
+      .join(' ').toLowerCase().includes(q));
+  }
+  if (f.tipo) rows = rows.filter(r => r.tipo === f.tipo);
+  const expanded = !!state.ui.pwdExpanded || !!f.search || !!f.tipo;
+
+  // Indicadores
+  const est = todos.map(r => ({ r, e: pwdRenovacaoEstado(r) }));
+  const nVencidas = est.filter(x => x.e && x.e.vencida).length;
+  const nProximas = est.filter(x => x.e && x.e.proxima).length;
+  const umAno = Date.now() - 365 * 86400000;
+  const nAntigas = todos.filter(r => new Date(r.updated_at).getTime() < umAno).length;
+  const nSemPwd = todos.filter(r => !r.password).length;
+  const porTipo = Object.keys(PWD_TIPOS).map(t => [t, todos.filter(r => r.tipo === t).length]).filter(x => x[1] > 0).sort((a, b) => b[1] - a[1]);
+  const maxTipo = Math.max(1, ...porTipo.map(x => x[1]));
+  const alertas = est.filter(x => x.e && (x.e.vencida || x.e.proxima)).sort((a, b) => a.e.dias - b.e.dias);
+
+  const kpi = (label, valor, cor, onclick) => `
+    <div class="kpi-card" style="border-top:2px solid ${cor}${onclick ? ';cursor:pointer' : ''}" ${onclick ? `onclick="${onclick}"` : ''}>
+      <div class="kpi-label">${label}</div>
+      <div class="kpi-value" style="color:${cor}">${fmtNumber(valor)}</div>
+    </div>`;
+
+  sec.innerHTML = `
+    <div class="page-header">
+      <div>
+        <div class="page-title">Pwd</div>
+        <div class="page-subtitle">${todos.length} registo(s) · acesso só Superadmin</div>
+      </div>
+      <div class="page-actions">
+        <input type="text" class="form-control search" id="pwd-search" style="width:250px" placeholder="Pesquisar..."
+               value="${escapeHtml(f.search)}" oninput="state.filters.pwd.search = this.value; renderPwdPreserveFocus();">
+        <select class="form-control" style="max-width:190px" onchange="state.filters.pwd.tipo = this.value; renderPwd();">
+          <option value="">Todos os Tipos</option>
+          ${Object.keys(PWD_TIPOS).map(t => `<option value="${t}" ${f.tipo === t ? 'selected' : ''}>${t}</option>`).join('')}
+        </select>
+        <button class="btn btn-gold" onclick="openPwdModal()">+ Nova Password</button>
+      </div>
+    </div>
+
+    <div class="card" style="margin-bottom:24px">
+      <div class="collapse-head" onclick="togglePwdLista()">
+        <div class="collapse-title">Passwords <span style="color:var(--text-muted);font-weight:600">(${rows.length})</span></div>
+        <button class="btn btn-ghost btn-sm" onclick="event.stopPropagation();togglePwdLista()">${expanded ? '▾ Colapsar' : '▸ Expandir'}</button>
+      </div>
+      ${!expanded ? '' : `
+      <div class="table-wrapper">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Tipo</th><th>Nome</th><th>Login</th><th>Password</th><th>Responsável</th><th>Renovação</th><th>Site</th><th></th>
+            </tr>
+          </thead>
+          <tbody>
+            ${rows.length === 0 ? `<tr class="empty-row"><td colspan="8">Sem registos</td></tr>` : rows.map(r => {
+              const e = pwdRenovacaoEstado(r);
+              const corRen = e ? (e.vencida ? 'var(--danger)' : e.proxima ? 'var(--warning,#D97706)' : '') : '';
+              const url = r.url ? (/^https?:\/\//i.test(r.url) ? r.url : 'https://' + r.url) : '';
+              return `
+              <tr class="clickable" onclick="openPwdModal('${r.id}')">
+                <td class="cen"><span class="badge" style="background:var(--bg-muted);color:var(--navy)">${escapeHtml(r.tipo)}</span></td>
+                <td><strong>${escapeHtml(r.nome)}</strong></td>
+                <td onclick="event.stopPropagation()">
+                  ${r.login ? `${escapeHtml(r.login)} <button class="btn btn-ghost btn-sm" title="Copiar login" onclick="pwdCopiarCampo('${r.id}','login')">📋</button>` : '—'}
+                </td>
+                <td onclick="event.stopPropagation()" style="font-family:Consolas,monospace;white-space:nowrap">
+                  ${r.password ? `${ver[r.id] ? escapeHtml(r.password) : '••••••••'}
+                    <button class="btn btn-ghost btn-sm" title="${ver[r.id] ? 'Esconder' : 'Mostrar'}" onclick="pwdToggleVer('${r.id}')">${ver[r.id] ? '🙈' : '👁'}</button>
+                    <button class="btn btn-ghost btn-sm" title="Copiar password" onclick="pwdCopiarCampo('${r.id}','password')">📋</button>` : '—'}
+                </td>
+                <td>${escapeHtml(r.responsavel || '—')}</td>
+                <td class="cen" style="${corRen ? `color:${corRen};font-weight:600` : ''}">${r.data_renovacao ? fmtDate(r.data_renovacao) : '—'}</td>
+                <td class="cen" onclick="event.stopPropagation()">${url ? `<a href="${escapeHtml(url)}" target="_blank" rel="noopener" title="${escapeHtml(r.url)}">↗</a>` : '—'}</td>
+                <td class="cen"><button class="btn btn-ghost btn-sm" title="Editar" onclick="event.stopPropagation();openPwdModal('${r.id}')">✎</button></td>
+              </tr>`;
+            }).join('')}
+          </tbody>
+        </table>
+      </div>`}
+    </div>
+
+    <div class="kpi-grid" style="grid-template-columns:repeat(5,1fr)">
+      ${kpi('Registos', todos.length, 'var(--navy)', "state.filters.pwd={search:'',tipo:''};state.ui.pwdExpanded=true;renderPwd()")}
+      ${kpi('Renovação Vencida', nVencidas, 'var(--danger)')}
+      ${kpi('Renovação ≤ 60 Dias', nProximas, 'var(--warning,#D97706)')}
+      ${kpi('Sem Alteração > 12 Meses', nAntigas, 'var(--text-muted)')}
+      ${kpi('Sem Password', nSemPwd, 'var(--text-muted)')}
+    </div>
+
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:16px">
+      <div class="card">
+        <div class="dash-card-title">Por Tipo</div>
+        <div style="padding:12px 18px 18px">
+          ${porTipo.length === 0 ? `<div class="text-small text-muted">Sem registos.</div>` : porTipo.map(([t, n]) => `
+            <div style="display:flex;align-items:center;gap:10px;margin:6px 0;cursor:pointer" onclick="state.filters.pwd.tipo='${t}';renderPwd()">
+              <div style="width:170px">${t}</div>
+              <div style="flex:1;background:var(--bg-muted);border-radius:4px;height:14px">
+                <div style="width:${(n / maxTipo * 100).toFixed(0)}%;background:var(--navy);height:14px;border-radius:4px"></div>
+              </div>
+              <div style="width:30px;text-align:right"><strong>${n}</strong></div>
+            </div>`).join('')}
+        </div>
+      </div>
+      <div class="card">
+        <div class="dash-card-title">Alertas de Renovação</div>
+        <div style="padding:12px 18px 18px">
+          ${alertas.length === 0 ? `<div class="text-small text-muted">Sem renovações vencidas ou nos próximos 60 dias.</div>` : alertas.map(({ r, e }) => `
+            <div style="display:flex;justify-content:space-between;gap:10px;margin:6px 0;cursor:pointer" onclick="openPwdModal('${r.id}')">
+              <div>${fmtDate(r.data_renovacao)} · <strong>${escapeHtml(r.nome)}</strong> <span class="text-small text-muted">(${escapeHtml(r.tipo)})</span></div>
+              <div style="color:${e.vencida ? 'var(--danger)' : 'var(--warning,#D97706)'};font-weight:600;white-space:nowrap">${e.vencida ? `Vencida há ${-e.dias} dia(s)` : `Faltam ${e.dias} dia(s)`}</div>
+            </div>`).join('')}
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function renderPwdPreserveFocus() {
+  const el = document.activeElement;
+  const id = el ? el.id : null, val = el ? el.value : null, pos = el ? el.selectionStart : null;
+  renderPwd();
+  if (id) { const r = document.getElementById(id); if (r) { r.value = val; try { r.setSelectionRange(pos, pos); } catch (e) {} r.focus(); } }
+}
+
+function pwdCamposTipo(tipo, campos) {
+  const defs = PWD_TIPOS[tipo] || [];
+  if (!defs.length) return '';
+  return `<div class="form-row-3">${defs.map(([k, l, secreto]) => `
+    <div class="form-group">
+      <label>${l}</label>
+      ${secreto
+        ? `<div style="display:flex;gap:6px"><input type="password" class="form-control" data-campo="${k}" value="${escapeHtml((campos || {})[k] || '')}" autocomplete="new-password">
+           <button type="button" class="btn btn-ghost btn-sm" onclick="const i=this.previousElementSibling;i.type=i.type==='password'?'text':'password'">👁</button></div>`
+        : `<input class="form-control" data-campo="${k}" value="${escapeHtml((campos || {})[k] || '')}">`}
+    </div>`).join('')}</div>`;
+}
+
+function pwdTrocarTipo(sel) {
+  // guarda os valores já escritos nos campos específicos antes de trocar
+  const atuais = {};
+  document.querySelectorAll('#pwd-campos [data-campo]').forEach(i => { if (i.value) atuais[i.dataset.campo] = i.value; });
+  $('#pwd-campos').innerHTML = pwdCamposTipo(sel.value, atuais);
+}
+
+function pwdGerar() {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%&*?-_';
+  const arr = new Uint32Array(16);
+  crypto.getRandomValues(arr);
+  const p = Array.from(arr, n => chars[n % chars.length]).join('');
+  const i = $('#pwd-password');
+  i.value = p; i.type = 'text';
+}
+
+function openPwdModal(id) {
+  if (!isAdmin()) return;
+  const r = id ? (state.data.pwd || []).find(x => x.id === id) : null;
+  const tipo = r?.tipo || 'Site / Portal';
+  showModal(`
+    <div class="modal-header">
+      <div class="modal-title">${r ? escapeHtml(r.nome) : 'Nova Password'}</div>
+      <button class="modal-close" onclick="closeModal()">×</button>
+    </div>
+    <div class="modal-body">
+      <form id="pwd-form" onsubmit="event.preventDefault(); savePwd(${r ? `'${r.id}'` : 'null'})" autocomplete="off">
+        <div style="font-weight:600;color:var(--navy);margin-bottom:8px">Identificação</div>
+        <div class="form-row-3">
+          <div class="form-group"><label>Tipo *</label>
+            <select class="form-control" name="tipo" onchange="pwdTrocarTipo(this)">
+              ${Object.keys(PWD_TIPOS).map(t => `<option ${t === tipo ? 'selected' : ''}>${t}</option>`).join('')}
+            </select></div>
+          <div class="form-group"><label>Nome *</label><input class="form-control" name="nome" required value="${escapeHtml(r?.nome || '')}" placeholder="ex.: Portal das Finanças"></div>
+          <div class="form-group"><label>Site / URL</label><input class="form-control" name="url" value="${escapeHtml(r?.url || '')}" placeholder="https://"></div>
+        </div>
+        <div style="font-weight:600;color:var(--navy);margin:14px 0 8px">Acesso</div>
+        <div class="form-row-3">
+          <div class="form-group"><label>Login</label><input class="form-control" name="login" value="${escapeHtml(r?.login || '')}" autocomplete="off"></div>
+          <div class="form-group"><label>Password</label>
+            <div style="display:flex;gap:6px">
+              <input type="password" class="form-control" id="pwd-password" name="password" value="${escapeHtml(r?.password || '')}" autocomplete="new-password">
+              <button type="button" class="btn btn-ghost btn-sm" title="Mostrar" onclick="const i=$('#pwd-password');i.type=i.type==='password'?'text':'password'">👁</button>
+              <button type="button" class="btn btn-ghost btn-sm" title="Gerar password" onclick="pwdGerar()">🎲</button>
+            </div></div>
+          <div class="form-group"><label>Responsável</label><input class="form-control" name="responsavel" value="${escapeHtml(r?.responsavel || '')}"></div>
+        </div>
+        <div class="form-row-3">
+          <div class="form-group"><label>Data de Renovação</label><input type="date" class="form-control" name="data_renovacao" value="${r?.data_renovacao || ''}"></div>
+        </div>
+        <div style="font-weight:600;color:var(--navy);margin:14px 0 8px">Dados do Tipo</div>
+        <div id="pwd-campos">${pwdCamposTipo(tipo, r?.campos) || '<div class="text-small text-muted">Sem campos específicos.</div>'}</div>
+        <div class="form-group" style="margin-top:14px"><label>Observações</label>
+          <textarea class="form-control" name="observacoes" rows="3">${escapeHtml(r?.observacoes || '')}</textarea></div>
+        ${r ? `<div class="text-small text-muted">Última alteração: ${fmtDateTime(r.updated_at)}</div>` : ''}
+      </form>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary" onclick="closeModal()">Cancelar</button>
+      ${r ? `<button class="btn btn-danger" onclick="deletePwd('${r.id}')">Eliminar</button>` : ''}
+      <button class="btn btn-primary" onclick="document.getElementById('pwd-form').requestSubmit()">Guardar</button>
+    </div>
+  `, 'lg');
+}
+
+async function savePwd(id) {
+  const form = $('#pwd-form');
+  const fd = new FormData(form);
+  const rec = {};
+  ['tipo', 'nome', 'url', 'login', 'password', 'responsavel', 'data_renovacao', 'observacoes'].forEach(k => {
+    const v = (fd.get(k) || '').toString().trim();
+    rec[k] = v === '' ? null : v;
+  });
+  if (!rec.nome) { showToast('Indica o nome', 'error'); return; }
+  const campos = {};
+  form.querySelectorAll('#pwd-campos [data-campo]').forEach(i => { const v = i.value.trim(); if (v) campos[i.dataset.campo] = v; });
+  rec.campos = Object.keys(campos).length ? campos : null;
+  rec.updated_at = new Date().toISOString();
+  const { error } = id
+    ? await sb.from('passwords').update(rec).eq('id', id)
+    : await sb.from('passwords').insert(rec);
+  if (error) { showToast('Erro ao guardar: ' + error.message, 'error'); return; }
+  closeModal();
+  await loadPwd();
+  renderPwd();
+  showToast(id ? 'Password atualizada' : 'Password registada', 'success');
+}
+
+function deletePwd(id) {
+  const r = (state.data.pwd || []).find(x => x.id === id);
+  confirmAction(`Eliminar "${r?.nome || ''}"? Esta ação não pode ser desfeita.`, async () => {
+    const { error } = await sb.from('passwords').delete().eq('id', id);
+    if (error) { showToast('Erro ao eliminar: ' + error.message, 'error'); return; }
+    await loadPwd();
+    renderPwd();
+    showToast('Password eliminada', 'success');
+  });
+}
+
 function renderPlaceholder(key, title, message) {
   const iconMap = {
     afetacoes: '📊',
@@ -7421,6 +7728,8 @@ async function startApp() {
   state.inspectEquipamentos = state.data.inspectEquipamentos || [];
   state.inspectFollowups = state.data.inspectFollowups || [];
   state.faturas = state.data.faturas || [];
+  const navPwd = $('.nav-link[data-section="pwd"]');
+  if (navPwd) navPwd.style.display = isAdmin() ? '' : 'none';
   if (!state.filters.inspectEquip) state.filters.inspectEquip = '';
   navigate('dashboard');
 }

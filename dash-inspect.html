@@ -523,7 +523,7 @@ PG.equipa=()=>{const rs=R(),app=rs.filter(r=>r.cr&&!r.imp),imp=rs.filter(r=>r.im
  const lotes=[];DATAS.forEach(x=>{cnt(rs.filter(r=>r[x[0]]),r=>r[x[0]]).forEach((n,d)=>{if(n>10&&x[0]!=='dp')lotes.push({d,c:x[2],n})})});
  const act=[];rs.forEach(r=>{if(r.cr)act.push({t:r.cr,k:r.imp?'Pedidos Importados':'Pedidos Criados'});if(r.up)act.push({t:r.up,k:'Última Alteração do Pedido'})});ax_.forEach(a=>a.cr&&act.push({t:a.cr,k:'Anexos Carregados'}));fus.forEach(f=>f.cr&&act.push({t:f.cr,k:'Follow-Ups'}));
  const hk={cr:'Pedidos Criados',up:'Última Alteração do Pedido',an:'Anexos Carregados'}[LOCAL.hm],hm=act.filter(a=>a.k===hk);
- page([kpi('Utilizadores',nf(USR.length),{d:USR.filter(u=>u.papel==='superadmin').length+' superadmin · '+USR.filter(u=>u.papel==='editor').length+' editor'}),
+ page([kpi('Utilizadores',nf(USR.length),{d:USR.filter(u=>u.papel==='superadmin').length+' superadmin · '+USR.filter(u=>u.papel==='admin').length+' admin · '+USR.filter(u=>u.papel==='editor').length+' editor'}),
   kpi('Pedidos Criados na App',nf(app.length),{d:nf(imp.length)+' por importação em lote',sp:wk(app,r=>r.cr.slice(0,10))}),
   kpi('Atraso de Registo',dias(med(atr)),{d:'Mediana · percentil 90: '+dias(pct(atr,.9)),tip:'Dias entre a data do pedido e a criação na app; exclui importações'}),
   kpi('Anexos Carregados',nf(ax_.length),{d:nf(ax_.filter(a=>a.tipo==='relatorio').length)+' relatórios',sp:wk(ax_,a=>(a.cr||'').slice(0,10))}),
