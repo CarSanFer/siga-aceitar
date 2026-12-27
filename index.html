@@ -831,6 +831,7 @@
     }
     .section .page-header .tabs .tab-btn:hover { background: #2C4E7A; color: #FFFFFF; }
     .section .page-header .tabs .tab-btn.active { background: #C9922A; color: #1A1D2E; font-weight: 700; }
+    .section .page-header .tabs .tab-btn.tab-sub { padding-left: 18px; }
 
     /* Tabs de formulário: ocupam toda a largura, opções distribuídas */
     .form-tabs {
@@ -914,7 +915,7 @@
         <span class="dot">●</span>
         <div class="brand-meta">
           <span class="subtitle">Sist. Integrado Gestão Aceitar</span>
-          <span class="app-version" title="Versão da aplicação">v2026.12.27-21h10</span>
+          <span class="app-version" title="Versão da aplicação">v2026.12.27-23h55</span>
         </div>
       </div>
       <div class="navbar-links" id="navbar-links">
@@ -2697,9 +2698,11 @@ function renderInspect() {
   );
   rows = sortRows(rows, key, dir);
 
-  const estadoOptions = CONFIG.INSPECT_ESTADOS.map(s =>
-    `<option value="${s}" ${estado===s?'selected':''}>${s}</option>`
-  ).join('');
+  // Submenu de Estados (abaixo de Listagem, no menu vertical)
+  const nEstado = e => state.data.inspect.filter(r => r.estado === e).length;
+  const estadoSubs = [['', 'Todos', state.data.inspect.length], ...CONFIG.INSPECT_ESTADOS.map(e => [e, e, nEstado(e)])]
+    .map(([v, l, n]) => `<button class="tab-btn tab-sub ${(estado || '') === v ? 'active' : ''}" onclick="state.filters.inspect.estado = '${v}'; renderInspect();">${l} <span style="opacity:.7">(${n})</span></button>`)
+    .join('');
 
   const cols = [
     { key: 'referencia', label: 'Referência' },
@@ -2720,11 +2723,14 @@ function renderInspect() {
       <div class="page-actions">
         <div class="tabs">
           <button class="tab-btn active" onclick="switchInspectView('listagem')">Listagem</button>
-          <button class="tab-btn" onclick="switchInspectView('equipamentos')">Equipamentos</button>
+          ${estadoSubs}
           <button class="tab-btn" onclick="switchInspectView('duplicados')">Duplicados</button>
           <button class="tab-btn" onclick="switchInspectView('financeiro')">Financeiro</button>
+          <button class="tab-btn" onclick="switchInspectView('equipamentos')">Equipamentos</button>
           <button class="tab-btn" onclick="switchInspectView('analise')">Análise</button>
         </div>
+        <input type="text" class="form-control search" id="inspect-search" style="width:250px" placeholder="Pesquisar..."
+               value="${escapeHtml(search)}" oninput="state.filters.inspect.search = this.value; renderInspectPreserveFocus();">
         <button class="btn btn-secondary" onclick="exportInspect()">⬇ Export XLSX</button>
         ${canEdit() ? `
           <button class="btn btn-secondary" onclick="importInspect()">⬆ Import XLSX</button>
@@ -2737,15 +2743,6 @@ function renderInspect() {
     </div>
 
     <div class="card">
-      <div class="filter-bar">
-        <input type="text" class="form-control search" id="inspect-search" placeholder="Pesquisar..."
-               value="${escapeHtml(search)}" oninput="state.filters.inspect.search = this.value; renderInspectPreserveFocus();">
-        <select class="form-control" onchange="state.filters.inspect.estado = this.value; renderInspect();">
-          <option value="">Todos os estados</option>
-          ${estadoOptions}
-        </select>
-        <button class="btn btn-ghost btn-sm" onclick="state.filters.inspect={search:'',estado:''};renderInspect();">Limpar</button>
-      </div>
       <div class="table-wrapper">
         <table class="data-table">
           <thead>
@@ -2843,9 +2840,9 @@ function renderInspectEquipamentos() {
       <div class="page-actions">
         <div class="tabs">
           <button class="tab-btn" onclick="switchInspectView('listagem')">Listagem</button>
-          <button class="tab-btn active" onclick="switchInspectView('equipamentos')">Equipamentos</button>
           <button class="tab-btn" onclick="switchInspectView('duplicados')">Duplicados</button>
           <button class="tab-btn" onclick="switchInspectView('financeiro')">Financeiro</button>
+          <button class="tab-btn active" onclick="switchInspectView('equipamentos')">Equipamentos</button>
           <button class="tab-btn" onclick="switchInspectView('analise')">Análise</button>
         </div>
         ${canEdit() ? `<button class="btn btn-gold" onclick="openEquipModal()">+ Novo Equipamento</button>` : ''}
@@ -3477,9 +3474,9 @@ function renderInspectFinanceiro() {
       <div class="page-actions">
         <div class="tabs">
           <button class="tab-btn" onclick="switchInspectView('listagem')">Listagem</button>
-          <button class="tab-btn" onclick="switchInspectView('equipamentos')">Equipamentos</button>
           <button class="tab-btn" onclick="switchInspectView('duplicados')">Duplicados</button>
           <button class="tab-btn active" onclick="switchInspectView('financeiro')">Financeiro</button>
+          <button class="tab-btn" onclick="switchInspectView('equipamentos')">Equipamentos</button>
           <button class="tab-btn" onclick="switchInspectView('analise')">Análise</button>
         </div>
         <button class="btn btn-secondary" onclick="exportFinanceiro()">⬇ Export XLSX</button>
@@ -3956,9 +3953,9 @@ function renderInspectDuplicados() {
       <div class="page-actions">
         <div class="tabs">
           <button class="tab-btn" onclick="switchInspectView('listagem')">Listagem</button>
-          <button class="tab-btn" onclick="switchInspectView('equipamentos')">Equipamentos</button>
           <button class="tab-btn active" onclick="switchInspectView('duplicados')">Duplicados</button>
           <button class="tab-btn" onclick="switchInspectView('financeiro')">Financeiro</button>
+          <button class="tab-btn" onclick="switchInspectView('equipamentos')">Equipamentos</button>
           <button class="tab-btn" onclick="switchInspectView('analise')">Análise</button>
         </div>
       </div>
@@ -4041,9 +4038,9 @@ function renderInspectAnalise() {
       <div class="page-actions">
         <div class="tabs">
           <button class="tab-btn" onclick="switchInspectView('listagem')">Listagem</button>
-          <button class="tab-btn" onclick="switchInspectView('equipamentos')">Equipamentos</button>
           <button class="tab-btn" onclick="switchInspectView('duplicados')">Duplicados</button>
           <button class="tab-btn" onclick="switchInspectView('financeiro')">Financeiro</button>
+          <button class="tab-btn" onclick="switchInspectView('equipamentos')">Equipamentos</button>
           <button class="tab-btn active" onclick="switchInspectView('analise')">Análise</button>
         </div>
         ${canEdit() && semCoords > 0 ? `
