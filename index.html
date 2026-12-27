@@ -893,7 +893,7 @@
         <span class="dot">●</span>
         <div class="brand-meta">
           <span class="subtitle">Sist. Integrado Gestão Aceitar</span>
-          <span class="app-version" title="Versão da aplicação">v2026.12.27-20h40</span>
+          <span class="app-version" title="Versão da aplicação">v2026.12.27-20h45</span>
         </div>
       </div>
       <div class="navbar-links" id="navbar-links">
@@ -1443,6 +1443,14 @@ function navigate(section) {
 }
 
 // ---------- SORT / FILTER ----------
+// Clique no cabeçalho: mesma coluna alterna ▲/▼; outra coluna começa em ascendente
+function toggleSort(tabela, key) {
+  const cur = state.sort[tabela] || {};
+  state.sort[tabela] = { key, dir: cur.key === key && cur.dir === 'asc' ? 'desc' : 'asc' };
+  const render = { inspect: renderInspect, concursos: typeof renderConcursos === 'function' ? renderConcursos : null }[tabela];
+  if (render) render();
+}
+
 function sortRows(rows, key, dir) {
   return [...rows].sort((a, b) => {
     let va = a[key], vb = b[key];
