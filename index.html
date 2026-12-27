@@ -893,7 +893,7 @@
         <span class="dot">●</span>
         <div class="brand-meta">
           <span class="subtitle">Sist. Integrado Gestão Aceitar</span>
-          <span class="app-version" title="Versão da aplicação">v2026.12.27-20h35</span>
+          <span class="app-version" title="Versão da aplicação">v2026.12.27-20h40</span>
         </div>
       </div>
       <div class="navbar-links" id="navbar-links">
@@ -2701,8 +2701,6 @@ function renderInspect() {
           <button class="btn btn-gold" onclick="openInspectModal()">+ Novo Pedido</button>
         ` : ''}
         ${isAdmin() ? `
-          <button class="btn btn-ghost btn-sm" onclick="atribuirIDFic()" title="Atribuir IDFic sequencial a todos os pedidos">🔢 Atribuir IDFic</button>
-          <button class="btn btn-ghost btn-sm" onclick="atualizarIdPedidoPorExcel()" title="Atualizar id_pedido via Excel (match por IDFic)">🔄 Atualizar ID Pedido</button>
           <button class="btn btn-ghost btn-sm" style="color:var(--danger)" onclick="deleteAllRows('inspect_pedidos','Aceitar Inspect','inspect')" title="Apagar todos os registos">🗑 Apagar tudo</button>
         ` : ''}
       </div>
