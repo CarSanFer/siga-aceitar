@@ -745,10 +745,26 @@ html.emb #top{min-height:44px}
 html.nd #menu,html.nd #fbar,html.nd #chips,html.nd #crumb,html.nd #bExp,html.nd #bClr{display:none}
 /* Só o Superadmin atualiza dados no SIGA */
 html.ro #bImp{display:none}
+
+/* ===== Menu vertical à esquerda — padrão comum a todos os menus do SIGA (igual ao SEGO/DInspect) ===== */
+#app{display:flex;min-height:100vh}
+#sd{width:156px;flex:0 0 156px;background:#1E3A5F;padding:10px 8px;position:sticky;top:0;height:100vh;overflow:auto;box-sizing:border-box;z-index:1300}
+[data-theme="dark"] #sd{background:#162B4A}
+#cnt{flex:1;min-width:0}
+#sd nav,#sd #menu{display:block;padding:0;margin:0;background:transparent;position:static;gap:0}
+#sd nav:empty{display:none}
+#sd #sub{border-top:1px solid #2C4E7A;margin-top:6px;padding-top:3px}
+#sd .btn,#sd #menu .btn,#sd nav .btn{display:block;width:100%;height:auto;text-align:left;margin-top:3px;padding:3px 8px;background:transparent;color:#FFFFFF;border:1px solid transparent;border-radius:4px;white-space:normal;text-decoration:none;font-weight:400;box-sizing:border-box}
+#sd .btn:hover,#sd #menu .btn:hover,#sd nav .btn:hover{background:#2C4E7A;border-color:transparent}
+#sd .btn.on,#sd #menu .btn.on,#sd nav .btn.on,#sd nav#menu .btn.on,#sd nav#sub .btn.on{background:#C9922A;color:#1A1D2E;font-weight:700;border-color:transparent;text-decoration:none}
+#sd #sub .btn{padding-left:16px}
+@media print{#sd{display:none}}
+#fbar{top:44px}
 </style>
 </head>
 <body>
 <div id="load">A Carregar Dados…</div>
+<div id="app"><aside id="sd"><div id="menu"></div></aside><div id="cnt">
 <div id="top">
   <img id="logo" alt="aceitar">
   <span class="ttl">Gestão de Frota</span>
@@ -760,11 +776,12 @@ html.ro #bImp{display:none}
   <button class="btn" id="bTheme">Tema Escuro</button>
   <input type="file" id="fImp" accept=".json,.html" style="display:none">
 </div>
-<div id="menu"></div>
+
 <div id="fbar"></div>
 <div id="chips"></div>
 <div id="crumb"></div>
 <main id="main"></main>
+</div></div>
 <script>
 /*
 * Licensed to the Apache Software Foundation (ASF) under one
