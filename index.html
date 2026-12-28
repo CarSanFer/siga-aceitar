@@ -915,7 +915,7 @@
         <span class="dot">●</span>
         <div class="brand-meta">
           <span class="subtitle">Sist. Integrado Gestão Aceitar</span>
-          <span class="app-version" title="Versão da aplicação">v2026.12.27-23h55</span>
+          <span class="app-version" title="Versão da aplicação">v2026.12.28-00h10</span>
         </div>
       </div>
       <div class="navbar-links" id="navbar-links">
@@ -2700,8 +2700,10 @@ function renderInspect() {
 
   // Submenu de Estados (abaixo de Listagem, no menu vertical)
   const nEstado = e => state.data.inspect.filter(r => r.estado === e).length;
-  const estadoSubs = [['', 'Todos', state.data.inspect.length], ...CONFIG.INSPECT_ESTADOS.map(e => [e, e, nEstado(e)])]
-    .map(([v, l, n]) => `<button class="tab-btn tab-sub ${(estado || '') === v ? 'active' : ''}" onclick="state.filters.inspect.estado = '${v}'; renderInspect();">${l} <span style="opacity:.7">(${n})</span></button>`)
+  if (!state.ui) state.ui = {};
+  const estadosAbertos = !!state.ui.inspectEstadosAbertos || !!estado;
+  const estadoSubs = !estadosAbertos ? '' : CONFIG.INSPECT_ESTADOS
+    .map(e => `<button class="tab-btn tab-sub ${estado === e ? 'active' : ''}" onclick="state.filters.inspect.estado = '${e}'; renderInspect();">${e} <span style="opacity:.7">(${nEstado(e)})</span></button>`)
     .join('');
 
   const cols = [
@@ -2722,7 +2724,7 @@ function renderInspect() {
       </div>
       <div class="page-actions">
         <div class="tabs">
-          <button class="tab-btn active" onclick="switchInspectView('listagem')">Listagem</button>
+          <button class="tab-btn ${estado ? '' : 'active'}" onclick="inspectListagemClick()" title="Todos os pedidos · clique para mostrar/esconder os estados">${estadosAbertos ? '▾' : '▸'} Listagem</button>
           ${estadoSubs}
           <button class="tab-btn" onclick="switchInspectView('duplicados')">Duplicados</button>
           <button class="tab-btn" onclick="switchInspectView('financeiro')">Financeiro</button>
@@ -2792,6 +2794,14 @@ function switchInspectView(view) {
 }
 
 // Re-render preservando foco do input de pesquisa e posição do cursor
+// Listagem: mostra todos os pedidos; abre/fecha a lista de estados no menu lateral
+function inspectListagemClick() {
+  if (!state.ui) state.ui = {};
+  if (state.filters.inspect.estado) { state.filters.inspect.estado = ''; state.ui.inspectEstadosAbertos = true; }
+  else state.ui.inspectEstadosAbertos = !state.ui.inspectEstadosAbertos;
+  renderInspect();
+}
+
 function renderInspectPreserveFocus() {
   const el = document.activeElement;
   const isSearch = el && el.id === 'inspect-search';
