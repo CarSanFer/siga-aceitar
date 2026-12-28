@@ -916,7 +916,7 @@
         <span class="dot">●</span>
         <div class="brand-meta">
           <span class="subtitle">Sist. Integrado Gestão Aceitar</span>
-          <span class="app-version" title="Versão da aplicação">v2026.12.28-03h15</span>
+          <span class="app-version" title="Versão da aplicação">v2026.12.28-03h30</span>
         </div>
       </div>
       <div class="navbar-links" id="navbar-links">
@@ -3446,54 +3446,36 @@ async function deleteFatura(id) {
 }
 
 function renderInspectFinanceiro() {
-  // Pedidos relevantes: Adjudicada em diante
+  // Pedidos relevantes: Adjudicada em diante — uma linha por pedido, com as duas tranches lado a lado
   const data = state.data.inspect.filter(r =>
     ['Adjudicada','Agendada','Realizada','Com Relatório','Fechada'].includes(r.estado)
   );
+  const temT2 = r => ['Com Relatório','Fechada'].includes(r.estado);
+  const tranches = r => temT2(r)
+    ? [{ v: r.fat1_valor, e: r.fat1_enviada, p: r.fat1_pago }, { v: r.fat2_valor, e: r.fat2_enviada, p: r.fat2_pago }]
+    : [{ v: r.fat1_valor, e: r.fat1_enviada, p: r.fat1_pago }];
 
-  // Construir linhas de faturação (cada pedido pode ter 1 ou 2 linhas, conforme estado)
-  const linhas = [];
-  data.forEach(r => {
-    // Tranche 1 — sempre que está adjudicado
-    linhas.push({
-      pedido: r,
-      tranche: 1,
-      label: 'T1 — Adjudicação',
-      valor: r.fat1_valor,
-      enviada: r.fat1_enviada,
-      pago: r.fat1_pago
-    });
-    // Tranche 2 — só quando passou para Com Relatório ou Fechada
-    if (['Com Relatório','Fechada'].includes(r.estado)) {
-      linhas.push({
-        pedido: r,
-        tranche: 2,
-        label: 'T2 — Relatório',
-        valor: r.fat2_valor,
-        enviada: r.fat2_enviada,
-        pago: r.fat2_pago
-      });
-    }
-  });
-
-  // KPIs
-  const totalAFaturar = linhas.filter(l => !l.enviada).reduce((s, l) => s + (Number(l.valor) || 0), 0);
-  const totalFaturado = linhas.filter(l => l.enviada).reduce((s, l) => s + (Number(l.valor) || 0), 0);
-  const totalPorReceber = linhas.filter(l => l.enviada && !l.pago).reduce((s, l) => s + (Number(l.valor) || 0), 0);
-  const totalRecebido = linhas.filter(l => l.pago).reduce((s, l) => s + (Number(l.valor) || 0), 0);
-
-  // Filtros simples
+  // Filtro por situação de faturação do pedido
   const filtro = state.filters.financeiro || (state.filters.financeiro = { estado: '' });
-  let linhasView = linhas;
-  if (filtro.estado === 'por_faturar') linhasView = linhas.filter(l => !l.enviada);
-  else if (filtro.estado === 'faturado_por_pagar') linhasView = linhas.filter(l => l.enviada && !l.pago);
-  else if (filtro.estado === 'pago') linhasView = linhas.filter(l => l.pago);
+  let view = data;
+  if (filtro.estado === 'por_faturar') view = data.filter(r => tranches(r).some(t => !t.e));
+  else if (filtro.estado === 'faturado_por_pagar') view = data.filter(r => tranches(r).some(t => t.e && !t.p));
+  else if (filtro.estado === 'pago') view = data.filter(r => tranches(r).every(t => t.p));
+
+  const dataCel = (d, tranche, tipo, r, ativo) => {
+    if (d) return `<span style="color:var(--success)">${fmtDate(d)}</span>`;
+    if (!ativo || !canEdit()) return `<span style="color:var(--text-muted)">—</span>`;
+    return tipo === 'enviada'
+      ? `<button class="btn btn-secondary btn-sm" onclick="event.stopPropagation();markFinanceiro('${r.id}', ${tranche}, 'enviada')" title="Marcar fatura enviada">📤</button>`
+      : `<button class="btn btn-gold btn-sm" onclick="event.stopPropagation();markFinanceiro('${r.id}', ${tranche}, 'pago')" title="Marcar pagamento recebido">💰</button>`;
+  };
+  const sep = 'border-left:1px solid var(--border-light)';
 
   $('#section-inspect').innerHTML = `
     <div class="page-header">
       <div>
         <div class="page-title">Aceitar Inspect — Financeiro</div>
-        <div class="page-subtitle">${linhas.length} tranches · ${linhasView.length} visíveis</div>
+        <div class="page-subtitle">${data.length} pedidos · ${view.length} visíveis</div>
       </div>
       <div class="page-actions">
         <div class="tabs">
@@ -3503,66 +3485,59 @@ function renderInspectFinanceiro() {
           <button class="tab-btn" onclick="switchInspectView('equipamentos')">Equipamentos</button>
           <button class="tab-btn" onclick="switchInspectView('analise')">Análise</button>
         </div>
+        <select class="form-control" style="max-width:220px" onchange="state.filters.financeiro.estado = this.value; renderInspect();">
+          <option value="" ${filtro.estado===''?'selected':''}>Todos os pedidos</option>
+          <option value="por_faturar" ${filtro.estado==='por_faturar'?'selected':''}>Por faturar</option>
+          <option value="faturado_por_pagar" ${filtro.estado==='faturado_por_pagar'?'selected':''}>Faturado, por receber</option>
+          <option value="pago" ${filtro.estado==='pago'?'selected':''}>Recebido</option>
+        </select>
         <button class="btn btn-secondary" onclick="exportFinanceiro()">⬇ Export XLSX</button>
       </div>
     </div>
 
     <div class="card">
-      <div class="filter-bar">
-        <select class="form-control" onchange="state.filters.financeiro.estado = this.value; renderInspect();">
-          <option value="" ${filtro.estado===''?'selected':''}>Todas as tranches</option>
-          <option value="por_faturar" ${filtro.estado==='por_faturar'?'selected':''}>Por faturar</option>
-          <option value="faturado_por_pagar" ${filtro.estado==='faturado_por_pagar'?'selected':''}>Faturado, por receber</option>
-          <option value="pago" ${filtro.estado==='pago'?'selected':''}>Recebido</option>
-        </select>
-      </div>
       <div class="table-wrapper">
         <table class="data-table">
           <thead>
             <tr>
-              <th>ID</th>
-              <th>Cliente</th>
-              <th>Fat. Nome</th>
-              <th>Fat. NIF</th>
-              <th>Tranche</th>
-              <th class="num">Valor</th>
-              <th>Fatura Enviada</th>
-              <th>Pagamento</th>
-              <th class="num">Custo</th>
-              <th class="num">Resultado</th>
-              <th></th>
+              <th rowspan="2">Referência</th>
+              <th rowspan="2">Cliente</th>
+              <th rowspan="2">Nome</th>
+              <th rowspan="2">NIF</th>
+              <th rowspan="2" class="num">Valor</th>
+              <th colspan="3" class="cen" style="${sep}">Adjudicação</th>
+              <th colspan="3" class="cen" style="${sep}">Relatório</th>
+              <th rowspan="2" class="num" style="${sep}">Custo</th>
+              <th rowspan="2" class="num">Resultado</th>
+            </tr>
+            <tr>
+              <th class="num" style="${sep}">Valor</th><th class="cen">Enviada</th><th class="cen">Pagamento</th>
+              <th class="num" style="${sep}">Valor</th><th class="cen">Enviada</th><th class="cen">Pagamento</th>
             </tr>
           </thead>
           <tbody>
-            ${linhasView.length === 0
-              ? `<tr class="empty-row"><td colspan="11">Sem registos</td></tr>`
-              : linhasView.map(l => {
-                const r = l.pedido;
+            ${view.length === 0
+              ? `<tr class="empty-row"><td colspan="13">Sem registos</td></tr>`
+              : view.map(r => {
                 const faltamDados = !r.fat_nome || !r.fat_nif;
                 const totalRecebido = (r.fat1_pago ? Number(r.fat1_valor) || 0 : 0) + (r.fat2_pago ? Number(r.fat2_valor) || 0 : 0);
                 const resultado = totalRecebido - (Number(r.custo) || 0);
-                // Mostrar custo e resultado apenas na linha T1 (são valores do pedido, não da tranche)
-                const showResultado = l.tranche === 1;
+                const t2 = temT2(r);
                 return `
                 <tr class="clickable" onclick="openInspectDetail('${r.id}')">
-                  <td>${escapeHtml(r.id_pedido)}</td>
+                  <td>${escapeHtml(r.referencia || '—')}</td>
                   <td><strong>${escapeHtml(r.cliente)}</strong></td>
-                  <td style="${faltamDados ? 'color:var(--danger)' : ''}">${faltamDados ? '⚠ falta' : escapeHtml(r.fat_nome)}</td>
-                  <td>${escapeHtml(r.fat_nif)}</td>
-                  <td>${l.label}</td>
-                  <td class="num">${fmtCurrency(l.valor)}</td>
-                  <td>${l.enviada ? `<span style="color:var(--success)">${fmtDate(l.enviada)}</span>` : `<span style="color:var(--text-muted)">—</span>`}</td>
-                  <td>${l.pago ? `<span style="color:var(--success)">${fmtDate(l.pago)}</span>` : `<span style="color:var(--text-muted)">—</span>`}</td>
-                  <td class="num">${showResultado ? fmtCurrency(r.custo) : '<span style="color:var(--text-muted)">—</span>'}</td>
-                  <td class="num" style="${showResultado && resultado !== 0 ? `color:${resultado >= 0 ? 'var(--success)' : 'var(--danger)'};font-weight:600` : ''}">${showResultado ? fmtCurrency(resultado) : '<span style="color:var(--text-muted)">—</span>'}</td>
-                  <td onclick="event.stopPropagation()">
-                    <div class="actions">
-                      ${canEdit() ? `
-                        ${!l.enviada ? `<button class="btn btn-secondary btn-sm" onclick="markFinanceiro('${r.id}', ${l.tranche}, 'enviada')" title="Marcar fatura enviada">📤 Fatura</button>` : ''}
-                        ${l.enviada && !l.pago ? `<button class="btn btn-gold btn-sm" onclick="markFinanceiro('${r.id}', ${l.tranche}, 'pago')" title="Marcar pagamento recebido">💰 Pago</button>` : ''}
-                      ` : ''}
-                    </div>
-                  </td>
+                  <td style="${faltamDados ? 'color:var(--danger)' : ''}">${r.fat_nome ? escapeHtml(r.fat_nome) : '⚠ falta'}</td>
+                  <td style="${!r.fat_nif ? 'color:var(--danger)' : ''}">${r.fat_nif ? escapeHtml(r.fat_nif) : '⚠ falta'}</td>
+                  <td class="num"><strong>${fmtCurrency(r.valor_adjudicado)}</strong></td>
+                  <td class="num" style="${sep}">${fmtCurrency(r.fat1_valor)}</td>
+                  <td class="cen">${dataCel(r.fat1_enviada, 1, 'enviada', r, true)}</td>
+                  <td class="cen">${dataCel(r.fat1_pago, 1, 'pago', r, !!r.fat1_enviada)}</td>
+                  <td class="num" style="${sep}">${fmtCurrency(r.fat2_valor)}</td>
+                  <td class="cen">${dataCel(r.fat2_enviada, 2, 'enviada', r, t2)}</td>
+                  <td class="cen">${dataCel(r.fat2_pago, 2, 'pago', r, t2 && !!r.fat2_enviada)}</td>
+                  <td class="num" style="${sep}">${fmtCurrency(r.custo)}</td>
+                  <td class="num" style="${resultado !== 0 ? `color:${resultado >= 0 ? 'var(--success)' : 'var(--danger)'};font-weight:600` : ''}">${fmtCurrency(resultado)}</td>
                 </tr>`;
               }).join('')}
           </tbody>
@@ -3588,55 +3563,33 @@ function exportFinanceiro() {
   const data = state.data.inspect.filter(r =>
     ['Adjudicada','Agendada','Realizada','Com Relatório','Fechada'].includes(r.estado)
   );
-  const linhas = [];
-  data.forEach(r => {
+  const linhas = data.map(r => {
     const totalRecebido = (r.fat1_pago ? Number(r.fat1_valor) || 0 : 0) + (r.fat2_pago ? Number(r.fat2_valor) || 0 : 0);
-    const resultado = totalRecebido - (Number(r.custo) || 0);
-    linhas.push({
-      id_pedido: r.id_pedido, cliente: r.cliente,
-      fat_nome: r.fat_nome, fat_nif: r.fat_nif, fat_morada: r.fat_morada,
-      fat_codigo_postal: r.fat_codigo_postal, fat_localidade: r.fat_localidade,
-      tranche: 'T1 — Adjudicação',
-      valor: r.fat1_valor, enviada: r.fat1_enviada, pago: r.fat1_pago,
-      data_adjudicacao: r.data_adjudicacao,
-      custo: r.custo, total_recebido: totalRecebido, resultado: resultado
-    });
-    if (['Com Relatório','Fechada'].includes(r.estado)) {
-      linhas.push({
-        id_pedido: r.id_pedido, cliente: r.cliente,
-        fat_nome: r.fat_nome, fat_nif: r.fat_nif, fat_morada: r.fat_morada,
-        fat_codigo_postal: r.fat_codigo_postal, fat_localidade: r.fat_localidade,
-        tranche: 'T2 — Relatório',
-        valor: r.fat2_valor, enviada: r.fat2_enviada, pago: r.fat2_pago,
-        data_relatorio: r.data_relatorio,
-        custo: r.custo, total_recebido: totalRecebido, resultado: resultado
-      });
-    }
+    return {
+      referencia: r.referencia, cliente: r.cliente, fat_nome: r.fat_nome, fat_nif: r.fat_nif,
+      valor_adjudicado: r.valor_adjudicado,
+      fat1_valor: r.fat1_valor, fat1_enviada: r.fat1_enviada, fat1_pago: r.fat1_pago,
+      fat2_valor: r.fat2_valor, fat2_enviada: r.fat2_enviada, fat2_pago: r.fat2_pago,
+      custo: r.custo, resultado: totalRecebido - (Number(r.custo) || 0)
+    };
   });
   exportXLSX(linhas, [
-    { key: 'id_pedido', label: 'ID' },
+    { key: 'referencia', label: 'Referência' },
     { key: 'cliente', label: 'Cliente' },
-    { key: 'fat_nome', label: 'Faturação - Nome' },
+    { key: 'fat_nome', label: 'Nome' },
     { key: 'fat_nif', label: 'NIF' },
-    { key: 'fat_morada', label: 'Morada Faturação' },
-    { key: 'fat_codigo_postal', label: 'Código Postal' },
-    { key: 'fat_localidade', label: 'Localidade' },
-    { key: 'tranche', label: 'Tranche' },
-    { key: 'valor', label: 'Valor (€)' },
-    { key: 'enviada', label: 'Fatura Enviada', format: fmtDate },
-    { key: 'pago', label: 'Pagamento Recebido', format: fmtDate },
+    { key: 'valor_adjudicado', label: 'Valor (€)' },
+    { key: 'fat1_valor', label: 'Adjudicação - Valor (€)' },
+    { key: 'fat1_enviada', label: 'Adjudicação - Enviada', format: fmtDate },
+    { key: 'fat1_pago', label: 'Adjudicação - Pagamento', format: fmtDate },
+    { key: 'fat2_valor', label: 'Relatório - Valor (€)' },
+    { key: 'fat2_enviada', label: 'Relatório - Enviada', format: fmtDate },
+    { key: 'fat2_pago', label: 'Relatório - Pagamento', format: fmtDate },
     { key: 'custo', label: 'Custo (€)' },
-    { key: 'total_recebido', label: 'Total Recebido (€)' },
     { key: 'resultado', label: 'Resultado (€)' }
   ], 'siga_financeiro_' + new Date().toISOString().slice(0,10) + '.xlsx');
 }
 
-// ============================================================
-// ACEITAR INSPECT — VISTA DE ANÁLISE
-// ============================================================
-// Identifica grupos de pedidos *exatamente iguais* em 6 campos-chave
-// (referência + cliente + data_pedido + tipo_servico + valor_sem_iva + localizacao)
-// Para cada grupo mantém o mais antigo (created_at asc) e devolve os IDs a apagar.
 function calcularDuplicadosExatos() {
   const norm = s => (s ?? '').toString().trim().toLowerCase();
   const numKey = v => v == null || v === '' ? '' : String(Number(v));
