@@ -832,6 +832,7 @@
     .section .page-header .tabs .tab-btn:hover { background: #2C4E7A; color: #FFFFFF; }
     .section .page-header .tabs .tab-btn.active { background: #C9922A; color: #1A1D2E; font-weight: 700; }
     .section .page-header .tabs .tab-btn.tab-sub { padding-left: 18px; }
+    .section .page-header .tabs .tab-btn.tab-sub2 { padding-left: 32px; }
 
     /* Tabs de formulário: ocupam toda a largura, opções distribuídas */
     .form-tabs {
@@ -915,7 +916,7 @@
         <span class="dot">●</span>
         <div class="brand-meta">
           <span class="subtitle">Sist. Integrado Gestão Aceitar</span>
-          <span class="app-version" title="Versão da aplicação">v2026.12.28-00h10</span>
+          <span class="app-version" title="Versão da aplicação">v2026.12.28-02h15</span>
         </div>
       </div>
       <div class="navbar-links" id="navbar-links">
@@ -2691,19 +2692,32 @@ function renderInspect() {
 
   const { search, estado } = state.filters.inspect;
   const { key, dir } = state.sort.inspect;
+  // Estados agrupados: o estado-pai inclui os estados "filhos"
+  const GRUPOS_ESTADO = { 'Adjudicada': ['Agendada', 'Realizada', 'Com Relatório'], 'Fechada': ['Não Adjudicada', 'Cancelada'] };
+  const FILHOS = Object.values(GRUPOS_ESTADO).flat();
+  const doGrupo = pai => [pai, ...GRUPOS_ESTADO[pai]];
+  const filtroGrupo = GRUPOS_ESTADO[estado] ? doGrupo(estado) : null;
   let rows = applyFilters(
     state.data.inspect,
-    state.filters.inspect,
+    filtroGrupo ? { ...state.filters.inspect, estado: '' } : state.filters.inspect,
     ['id_pedido','cliente','email','telefone','localizacao','tipo_servico']
   );
+  if (filtroGrupo) rows = rows.filter(r => filtroGrupo.includes(r.estado));
   rows = sortRows(rows, key, dir);
 
   // Submenu de Estados (abaixo de Listagem, no menu vertical)
   const nEstado = e => state.data.inspect.filter(r => r.estado === e).length;
   if (!state.ui) state.ui = {};
   const estadosAbertos = !!state.ui.inspectEstadosAbertos || !!estado;
+  const btnEstado = (e, cls, label, n) => `<button class="tab-btn ${cls} ${estado === e ? 'active' : ''}" onclick="state.filters.inspect.estado = '${e}'; renderInspect();">${label} <span style="opacity:.7">(${n})</span></button>`;
   const estadoSubs = !estadosAbertos ? '' : CONFIG.INSPECT_ESTADOS
-    .map(e => `<button class="tab-btn tab-sub ${estado === e ? 'active' : ''}" onclick="state.filters.inspect.estado = '${e}'; renderInspect();">${e} <span style="opacity:.7">(${nEstado(e)})</span></button>`)
+    .filter(e => !FILHOS.includes(e))
+    .map(e => {
+      if (!GRUPOS_ESTADO[e]) return btnEstado(e, 'tab-sub', e, nEstado(e));
+      const aberto = doGrupo(e).includes(estado);
+      return btnEstado(e, 'tab-sub', `${aberto ? '▾' : '▸'} ${e}`, state.data.inspect.filter(r => doGrupo(e).includes(r.estado)).length)
+        + (aberto ? GRUPOS_ESTADO[e].map(c => btnEstado(c, 'tab-sub tab-sub2', c, nEstado(c))).join('') : '');
+    })
     .join('');
 
   const cols = [
