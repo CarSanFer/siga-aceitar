@@ -916,7 +916,7 @@
         <span class="dot">●</span>
         <div class="brand-meta">
           <span class="subtitle">Sist. Integrado Gestão Aceitar</span>
-          <span class="app-version" title="Versão da aplicação">v2026.12.28-02h20</span>
+          <span class="app-version" title="Versão da aplicação">v2026.12.28-02h25</span>
         </div>
       </div>
       <div class="navbar-links" id="navbar-links">
@@ -2709,13 +2709,13 @@ function renderInspect() {
   const nEstado = e => state.data.inspect.filter(r => r.estado === e).length;
   if (!state.ui) state.ui = {};
   const estadosAbertos = !!state.ui.inspectEstadosAbertos || !!estado;
-  const btnEstado = (e, cls, label, n) => `<button class="tab-btn ${cls} ${estado === e ? 'active' : ''}" onclick="state.filters.inspect.estado = '${e}'; renderInspect();">${label} <span style="opacity:.7">(${n})</span></button>`;
+  const btnEstado = (e, cls, label, n, seta = '') => `<button class="tab-btn ${cls} ${estado === e ? 'active' : ''}" onclick="state.filters.inspect.estado = '${e}'; renderInspect();">${label} <span style="opacity:.7">(${n})</span>${seta ? ` <span style="float:right">${seta}</span>` : ''}</button>`;
   const estadoSubs = !estadosAbertos ? '' : CONFIG.INSPECT_ESTADOS
     .filter(e => !FILHOS.includes(e))
     .map(e => {
       if (!GRUPOS_ESTADO[e]) return btnEstado(e, 'tab-sub', e, nEstado(e));
       const aberto = doGrupo(e).includes(estado);
-      return btnEstado(e, 'tab-sub', `${aberto ? '▾' : '▸'} ${e}`, state.data.inspect.filter(r => doGrupo(e).includes(r.estado)).length)
+      return btnEstado(e, 'tab-sub', e, state.data.inspect.filter(r => doGrupo(e).includes(r.estado)).length, aberto ? '▾' : '▸')
         + (aberto ? GRUPOS_ESTADO[e].map(c => btnEstado(c, 'tab-sub tab-sub2', c, nEstado(c))).join('') : '');
     })
     .join('');
