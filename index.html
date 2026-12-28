@@ -916,7 +916,7 @@
         <span class="dot">●</span>
         <div class="brand-meta">
           <span class="subtitle">Sist. Integrado Gestão Aceitar</span>
-          <span class="app-version" title="Versão da aplicação">v2026.12.28-02h15</span>
+          <span class="app-version" title="Versão da aplicação">v2026.12.28-02h20</span>
         </div>
       </div>
       <div class="navbar-links" id="navbar-links">
@@ -1102,7 +1102,7 @@ const CONFIG = {
         notify: 'Adjudicação Efetuada' },
       { para: 'Não Adjudicada', label: 'Não adjudicada', dataField: 'data_nao_adjudicacao', dataLabel: 'Data', danger: true,
         extras: [
-          { field: 'motivo_nao_adjudicacao', label: 'Motivo', type: 'select', options: ['Preço', 'Prazo', 'Concorrência', 'Sem feedback', 'Outro'] }
+          { field: 'motivo_nao_adjudicacao', label: 'Motivo', type: 'select', options: ['Preço', 'Prazo', 'Concorrência', 'Sem feedback', 'Falta de Resposta', 'Outro'] }
         ] },
       { para: 'Cancelada', label: 'Cancelar', dataField: 'data_cancelado', dataLabel: 'Data de cancelamento', danger: true }
     ],
@@ -4648,7 +4648,7 @@ function openInspectModal(id) {
               <label>Motivo Não Adjudicada</label>
               <select class="form-control" name="motivo_nao_adjudicacao">
                 <option value="">—</option>
-                ${['Preço','Prazo','Concorrência','Sem feedback','Outro'].map(o =>
+                ${['Preço','Prazo','Concorrência','Sem feedback','Falta de Resposta','Outro'].map(o =>
                   `<option ${r.motivo_nao_adjudicacao===o?'selected':''}>${o}</option>`
                 ).join('')}
               </select>
