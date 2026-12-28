@@ -916,7 +916,7 @@
         <span class="dot">●</span>
         <div class="brand-meta">
           <span class="subtitle">Sist. Integrado Gestão Aceitar</span>
-          <span class="app-version" title="Versão da aplicação">v2026.12.28-03h10</span>
+          <span class="app-version" title="Versão da aplicação">v2026.12.28-03h15</span>
         </div>
       </div>
       <div class="navbar-links" id="navbar-links">
@@ -4519,8 +4519,9 @@ function openInspectModal(id) {
     </div>
     <div style="padding:12px 24px 0;border-bottom:1px solid var(--border-light)">
       <div class="tabs" style="margin-bottom:-1px">
-        <button type="button" class="tab-btn active" onclick="switchFormTab('dados')">Dados</button>
-        <button type="button" class="tab-btn" onclick="switchFormTab('faturacao')">Faturação</button>
+        <button type="button" class="tab-btn active" data-tab="dados" onclick="switchFormTab('dados')">Dados</button>
+        <button type="button" class="tab-btn" data-tab="valores" onclick="switchFormTab('valores')">Valores e Datas</button>
+        <button type="button" class="tab-btn" data-tab="faturacao" onclick="switchFormTab('faturacao')">Faturação</button>
       </div>
     </div>
     <div class="modal-body">
@@ -4592,9 +4593,10 @@ function openInspectModal(id) {
           <textarea class="form-control" name="notas" rows="3" style="min-height:80px">${escapeHtml(r.notas)}</textarea>
         </div>
 
+        </div>
+
         <!-- Valores e datas de transição: editáveis em qualquer estado -->
-        <div style="margin-top:24px;border-top:1px solid var(--border-light);padding-top:16px">
-          <label style="font-weight:600;color:var(--navy);display:block;margin-bottom:12px">Valores e datas (avançado)</label>
+        <div id="form-tab-valores" style="display:none">
 
           <div class="form-row">
             <div class="form-group">
@@ -4658,7 +4660,6 @@ function openInspectModal(id) {
               </select>
             </div>
           </div>
-        </div>
         </div>
 
         <div id="form-tab-faturacao" style="display:none">
@@ -4753,11 +4754,11 @@ function openInspectModal(id) {
 }
 
 function switchFormTab(tab) {
-  $('#form-tab-dados').style.display = tab === 'dados' ? '' : 'none';
-  $('#form-tab-faturacao').style.display = tab === 'faturacao' ? '' : 'none';
-  document.querySelectorAll('.modal .tab-btn').forEach(b => {
-    b.classList.toggle('active', b.textContent.trim().toLowerCase() === (tab === 'dados' ? 'dados' : 'faturação'));
+  ['dados', 'valores', 'faturacao'].forEach(t => {
+    const el = $('#form-tab-' + t);
+    if (el) el.style.display = tab === t ? '' : 'none';
   });
+  document.querySelectorAll('.modal .tab-btn[data-tab]').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
 }
 
 async function saveInspect(id) {
