@@ -916,7 +916,7 @@
         <span class="dot">●</span>
         <div class="brand-meta">
           <span class="subtitle">Sist. Integrado Gestão Aceitar</span>
-          <span class="app-version" title="Versão da aplicação">v2026.12.28-02h50</span>
+          <span class="app-version" title="Versão da aplicação">v2026.12.28-02h55</span>
         </div>
       </div>
       <div class="navbar-links" id="navbar-links">
@@ -4922,16 +4922,16 @@ async function openInspectDetail(id) {
       ` : ''}
 
       <!-- Dados -->
-      <div class="form-row-3 mb-lg">
+      <div class="form-row mb-lg" style="row-gap:12px">
         <div><label class="text-small text-muted">Referência</label><div>${r.referencia ? escapeHtml(r.referencia) : '—'}</div></div>
         <div><label class="text-small text-muted">Estado</label><div>${badge(r.estado)}</div></div>
         <div><label class="text-small text-muted">Cliente</label><div>${r.cliente ? escapeHtml(r.cliente) : '—'}</div></div>
-        <div><label class="text-small text-muted">Email</label><div>${r.email ? escapeHtml(r.email) : '—'}</div></div>
         <div><label class="text-small text-muted">Telefone</label><div>${r.telefone ? escapeHtml(r.telefone) : '—'}</div></div>
+        <div><label class="text-small text-muted">Morada</label><div>${r.morada ? escapeHtml(r.morada) : '—'}</div></div>
         <div><label class="text-small text-muted">Localização</label><div>${r.localizacao ? escapeHtml(r.localizacao) : '—'}</div></div>
-        <div style="grid-column: span 3"><label class="text-small text-muted">Morada</label><div>${r.morada ? escapeHtml(r.morada) : '—'}</div></div>
-        <div><label class="text-small text-muted">Tipo Serviço</label><div>${r.tipo_servico ? escapeHtml(r.tipo_servico) : '—'}</div></div>
+        <div><label class="text-small text-muted">Email</label><div>${r.email ? escapeHtml(r.email) : '—'}</div></div>
         <div><label class="text-small text-muted">Valor s/ IVA</label><div>${fmtCurrency(r.valor_sem_iva)}</div></div>
+        <div><label class="text-small text-muted">Tipo Serviço</label><div>${r.tipo_servico ? escapeHtml(r.tipo_servico) : '—'}</div></div>
         <div><label class="text-small text-muted">Canal</label><div>${r.canal_origem ? escapeHtml(r.canal_origem) : '—'}</div></div>
       </div>
 
