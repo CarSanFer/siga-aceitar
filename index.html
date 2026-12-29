@@ -691,6 +691,8 @@
     .hidden { display: none !important; }
     .text-muted { color: var(--text-muted); }
     .text-small { font-size: 12px; }
+    /* Rótulos dos campos nas fichas (vista de registo): sempre a negrito */
+    label.text-small.text-muted { font-weight: 700; }
     .text-center { text-align: center; }
 
     /* Toast */
@@ -916,7 +918,7 @@
         <span class="dot">●</span>
         <div class="brand-meta">
           <span class="subtitle">Sist. Integrado Gestão Aceitar</span>
-          <span class="app-version" title="Versão da aplicação">v2026.12.28-03h40</span>
+          <span class="app-version" title="Versão da aplicação">v2026.12.29-20h15</span>
         </div>
       </div>
       <div class="navbar-links" id="navbar-links">
@@ -4909,7 +4911,7 @@ async function openInspectDetail(id) {
         <div class="card-header"><div class="card-title">Histórico de datas</div></div>
         <div class="card-body">
           <div class="form-row-3">
-            <div><label class="text-small text-muted">Data Pedido</label><div>${fmtDate(r.data_pedido)}</div></div>
+            <div><label class="text-small text-muted">Pedido</label><div>${fmtDate(r.data_pedido)}</div></div>
             <div><label class="text-small text-muted">Pendente</label><div>${fmtDate(r.data_pendente)}</div></div>
             <div><label class="text-small text-muted">Enviada</label><div>${fmtDate(r.data_envio)}</div></div>
             <div><label class="text-small text-muted">Adjudicada</label><div>${fmtDate(r.data_adjudicacao)}</div></div>
@@ -4917,8 +4919,8 @@ async function openInspectDetail(id) {
             <div><label class="text-small text-muted">Realizada</label><div>${fmtDate(r.data_realizacao)}</div></div>
             <div><label class="text-small text-muted">Com Relatório</label><div>${fmtDate(r.data_relatorio)}</div></div>
             <div><label class="text-small text-muted">Fechada</label><div>${fmtDate(r.data_fechado)}</div></div>
-            ${r.data_nao_adjudicacao ? `<div><label class="text-small text-muted">Não Adjudicada</label><div style="color:var(--danger)">${fmtDate(r.data_nao_adjudicacao)}${r.motivo_nao_adjudicacao ? `<div class="text-small">${escapeHtml(r.motivo_nao_adjudicacao)}</div>` : ''}</div></div>` : ''}
             ${r.data_cancelado ? `<div><label class="text-small text-muted">Cancelada</label><div style="color:var(--danger)">${fmtDate(r.data_cancelado)}</div></div>` : ''}
+            ${r.data_nao_adjudicacao ? `<div><label class="text-small text-muted">Não Adjudicada</label><div style="color:var(--danger)">${fmtDate(r.data_nao_adjudicacao)}${r.motivo_nao_adjudicacao ? `<div class="text-small">${escapeHtml(r.motivo_nao_adjudicacao)}</div>` : ''}</div></div>` : ''}
           </div>
         </div>
       </div>
