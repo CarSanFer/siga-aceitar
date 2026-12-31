@@ -273,6 +273,11 @@
       gap: 12px;
       font-size: 12px;
     }
+    @media (max-width: 1500px) {
+      .navbar-inner { padding: 0 12px; }
+      .nav-link { padding: 8px 9px; }
+      .navbar-user { gap: 6px; }
+    }
     .user-badge {
       padding: 3px 8px;
       border-radius: 10px;
@@ -924,7 +929,7 @@
         <span class="dot">●</span>
         <div class="brand-meta">
           <span class="subtitle">Sist. Integrado Gestão Aceitar</span>
-          <span class="app-version" title="Versão da aplicação">v2026.12.31-09h50</span>
+          <span class="app-version" title="Versão da aplicação">v2026.12.31-10h00</span>
         </div>
       </div>
       <div class="navbar-links" id="navbar-links">
@@ -944,6 +949,7 @@
         <button class="nav-link" data-section="pwd" style="display:none">Pwd</button>
       </div>
       <div class="navbar-user">
+        <button class="btn btn-ghost btn-sm" style="color: rgba(255,255,255,0.8)" id="dash-atu-btn" title="Atualizar Dashboards" aria-label="Atualizar Dashboards" onclick="abrirAtualizacoes()">⟳</button>
         <span id="user-name"></span>
         <span id="user-badge" class="user-badge"></span>
         <button class="btn btn-ghost btn-sm" style="color: rgba(255,255,255,0.8)" id="logout-btn">Sair</button>
@@ -7379,10 +7385,12 @@ function renderPlaceholder(key, title, message) {
 // O código de cada dashboard está num ficheiro próprio, sem dados (ex.: dash-sego.html).
 // Os dados ficam no bucket privado 'dashboards' do Supabase (migração 023) e só são
 // lidos com sessão iniciada: leitura para utilizadores ativos, escrita só Superadmin.
+// Dashboards com auto: true são atualizados pela função 'atualizar-dash' do Supabase,
+// todas as noites às 03:00 e a pedido (botão Atualizar).
 // NUNCA publicar no repositório um dashboard com dados embebidos.
 // ============================================================
 const DASHBOARDS = {
-  sego:     { titulo: 'SEGO',     src: 'dash-sego.html' },
+  sego:     { titulo: 'SEGO',     src: 'dash-sego.html', auto: true },      // atualização automática (migração 029)
   dinspect: { titulo: 'DInspect', src: 'dash-inspect.html', vivo: true },   // lê em direto, sem bucket
   gps:      { titulo: 'GPS',      src: 'dash-gps.html' },
   viaverde: { titulo: 'Via Verde', src: 'dash-viaverde.html' },
@@ -7394,6 +7402,27 @@ const DASH_BUCKET = 'dashboards';
 // Ponte usada pelos dashboards (iframe da mesma origem): window.parent.sigaDash
 window.sigaDash = {
   admin: () => isAdmin(),
+  automatico: key => !!(DASHBOARDS[key] && DASHBOARDS[key].auto),
+  // Vai buscar os dados à fonte, grava-os no SIGA e volta a ler o dashboard, se estiver aberto
+  async atualizar(key) {
+    if (!this.automatico(key)) throw new Error('Dashboard sem atualização automática.');
+    const { data: { session } } = await sb.auth.getSession();
+    if (!session) throw new Error('Sessão terminada. Volte a entrar no SIGA.');
+    let r, j;
+    try {
+      r = await fetch(CONFIG.SUPABASE_URL + '/functions/v1/atualizar-dash', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', apikey: CONFIG.SUPABASE_ANON_KEY, Authorization: 'Bearer ' + session.access_token },
+        body: JSON.stringify({ chave: key })
+      });
+      j = await r.json();
+    } catch (e) { throw new Error('Sem resposta do servidor. Mantêm-se os dados anteriores.'); }
+    if (!r.ok) throw new Error(j.erro || 'Erro ' + r.status);
+    const f = $('#section-' + key + ' iframe');
+    if (f && f.contentWindow && f.contentWindow.recarregarDados) await f.contentWindow.recarregarDados();
+    showToast(DASHBOARDS[key].titulo + ' atualizado: ' + fmtNumber(j.registos) + ' registos', 'success');
+    return j;
+  },
   // Leitura em direto do módulo Inspect (só as colunas necessárias; sem email, telefone, NIF,
   // morada nem dados de faturação). Autor dos follow-ups reduzido ao nome do utilizador.
   async inspect() {
@@ -7453,6 +7482,81 @@ window.sigaDash = {
     showToast('Dados do dashboard ' + DASHBOARDS[key].titulo + ' guardados', 'success');
   }
 };
+
+// ---------- ATUALIZAÇÕES DOS DASHBOARDS ----------
+function dashDataHora(v) {
+  if (!v) return '—';
+  return new Date(v).toLocaleString('pt-PT', { timeZone: 'Europe/Lisbon', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }).replace(',', '');
+}
+
+async function dashEstadoAtualizacoes() {
+  const [log, ficheiros] = await Promise.all([
+    sb.from('dash_atualizacoes').select('chave,origem,pedido_por,inicio,fim,estado,registos,detalhe').order('inicio', { ascending: false }).limit(200),
+    sb.storage.from(DASH_BUCKET).list('')
+  ]);
+  if (log.error) throw new Error(log.error.message);
+  return Object.keys(DASHBOARDS).filter(k => !DASHBOARDS[k].soAdmin || isAdmin()).map(k => {
+    const d = DASHBOARDS[k];
+    if (d.vivo) return { k, titulo: d.titulo, data: null, origem: 'Leitura em Direto', estado: 'Sempre Atual' };
+    const f = ((ficheiros.data) || []).find(x => x.name === k + '.json');
+    if (!d.auto) return { k, titulo: d.titulo, data: f && f.updated_at, origem: 'Por Ficheiro', estado: f ? 'Carregado' : 'Sem Dados' };
+    const ls = log.data.filter(x => x.chave === k), u = ls[0], bom = ls.find(x => x.estado === 'ok');
+    const parado = u && u.estado === 'a_correr' && Date.now() - new Date(u.inicio) > 3 * 60000;
+    return { k, titulo: d.titulo, auto: true, data: bom ? bom.fim : f && f.updated_at, registos: bom && bom.registos,
+      origem: !bom ? 'Por Ficheiro' : bom.origem === 'noturna' ? 'Automática' : 'Manual · ' + (bom.pedido_por || ''),
+      estado: !u ? 'Por Atualizar' : u.estado === 'ok' ? 'Atualizado' : u.estado === 'a_correr' && !parado ? 'A Atualizar…' : 'Falhou às ' + dashDataHora(u.inicio),
+      erro: u && (u.estado === 'erro' ? u.detalhe : parado ? 'Interrompida' : '') };
+  });
+}
+
+async function abrirAtualizacoes() {
+  showModal(`
+    <div class="modal-header">
+      <div class="modal-title">Atualização dos Dashboards</div>
+      <button class="modal-close" onclick="closeModal()">×</button>
+    </div>
+    <div class="modal-body" id="dash-atu-corpo">A carregar…</div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary" onclick="closeModal()">Fechar</button>
+      <button class="btn btn-primary" id="dash-atu-tudo" onclick="atualizarDashboards()">Atualizar Tudo</button>
+    </div>`, 'lg');
+  await pintarAtualizacoes();
+}
+
+async function pintarAtualizacoes() {
+  const el = $('#dash-atu-corpo');
+  if (!el) return;
+  try {
+    const l = await dashEstadoAtualizacoes();
+    if (!$('#dash-atu-corpo')) return;
+    el.innerHTML = `
+      <table class="data-table" id="dash-atu-tab">
+        <thead><tr><th>Última Atualização</th><th>Dashboard</th><th>Registos</th><th>Origem</th><th>Estado</th></tr></thead>
+        <tbody>${l.map(x => `<tr data-k="${x.k}">
+          <td>${dashDataHora(x.data)}</td><td><b>${escapeHtml(x.titulo)}</b></td>
+          <td style="text-align:right">${x.registos ? fmtNumber(x.registos) : '—'}</td>
+          <td>${escapeHtml(x.origem)}</td>
+          <td class="est"${x.erro ? ` title="${escapeHtml(x.erro)}" style="color:var(--danger)"` : ''}>${escapeHtml(x.estado)}${x.erro ? '<br>' + escapeHtml(x.erro) : ''}</td></tr>`).join('')}</tbody>
+      </table>
+      <p style="margin-top:6pt">Atualização automática todos os dias às 03:00. Os dashboards "Por Ficheiro" ainda dependem de carregamento manual.</p>`;
+  } catch (e) { el.textContent = 'Não foi possível ler o estado: ' + e.message; }
+}
+
+async function atualizarDashboards() {
+  const b = $('#dash-atu-tudo');
+  b.disabled = true; b.textContent = 'A Atualizar…';
+  const falhas = [];
+  for (const k of Object.keys(DASHBOARDS).filter(k => DASHBOARDS[k].auto && (!DASHBOARDS[k].soAdmin || isAdmin()))) {
+    const c = $('#dash-atu-tab tr[data-k="' + k + '"] .est');
+    if (c) c.textContent = 'A Atualizar…';
+    try { await window.sigaDash.atualizar(k); }
+    catch (e) { falhas.push(DASHBOARDS[k].titulo + ': ' + e.message); }
+  }
+  await pintarAtualizacoes();
+  const b2 = $('#dash-atu-tudo');
+  if (b2) { b2.disabled = false; b2.textContent = 'Atualizar Tudo'; }
+  if (falhas.length) showToast(falhas.join(' · '), 'error');
+}
 
 function dashAjustarAltura() {
   const nav = $('.navbar');
