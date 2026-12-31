@@ -693,6 +693,11 @@
     .text-small { font-size: 12px; }
     /* Rótulos dos campos nas fichas (vista de registo): sempre a negrito */
     label.text-small.text-muted { font-weight: 700; }
+    /* Ficha de registo (consulta = edição, mesma grelha) */
+    .rec-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px 16px; align-items: start; }
+    .rec-f label { display: block; margin-bottom: 4px; }
+    .rec-v { min-height: 20px; padding-top: 2px; }
+    .rec-sub { grid-column: 1 / -1; font-weight: 700; color: var(--navy); border-top: 1px solid var(--border-light); padding-top: 10px; margin-top: 4px; }
     .text-center { text-align: center; }
 
     /* Toast */
@@ -918,7 +923,7 @@
         <span class="dot">●</span>
         <div class="brand-meta">
           <span class="subtitle">Sist. Integrado Gestão Aceitar</span>
-          <span class="app-version" title="Versão da aplicação">v2026.12.29-20h15</span>
+          <span class="app-version" title="Versão da aplicação">v2026.12.31-09h45</span>
         </div>
       </div>
       <div class="navbar-links" id="navbar-links">
@@ -4445,286 +4450,6 @@ async function runAnalysisInspectGlobal() {
   }
 }
 
-function openInspectModal(id) {
-  const r = id ? state.data.inspect.find(x => x.id === id) : {
-    data_pedido: new Date().toISOString().slice(0,10),
-    data_abertura: new Date().toISOString().slice(0,10),
-    estado: 'Em Aberto'
-  };
-  // Inclui valores atuais mesmo se não estiverem na lista predefinida
-  const tiposList = [...new Set([...CONFIG.INSPECT_TIPOS_SERVICO, r.tipo_servico].filter(Boolean))];
-  const canaisList = [...new Set([...CONFIG.INSPECT_CANAIS, r.canal_origem].filter(Boolean))];
-  const tipoOpts = tiposList.map(t => `<option ${r.tipo_servico===t?'selected':''}>${t}</option>`).join('');
-  const canalOpts = canaisList.map(c => `<option ${r.canal_origem===c?'selected':''}>${c}</option>`).join('');
-
-  // Histórico de datas (só as preenchidas)
-  const datasHist = [
-    ['Pendente', r.data_pendente],
-    ['Enviada', r.data_envio],
-    ['Adjudicada', r.data_adjudicacao],
-    ['Agendada', r.data_agendada],
-    ['Realizada', r.data_realizacao],
-    ['Com Relatório', r.data_relatorio],
-    ['Fechada', r.data_fechado],
-    ['Não Adjudicada', r.data_nao_adjudicacao],
-    ['Cancelada', r.data_cancelado]
-  ].filter(([,d]) => d);
-
-  const histHTML = datasHist.length === 0 ? '' : `
-    <div class="form-group" style="margin-top:24px;border-top:1px solid var(--border-light);padding-top:16px">
-      <label style="margin-bottom:8px">Histórico de transições</label>
-      <div class="form-row-3" style="gap:12px">
-        ${datasHist.map(([nome, data]) => `
-          <div>
-            <div class="text-small text-muted">${nome}</div>
-            <div style="font-weight:600">${fmtDate(data)}</div>
-          </div>
-        `).join('')}
-      </div>
-    </div>
-  `;
-
-  showModal(`
-    <div class="modal-header">
-      <div class="modal-title">${id ? 'Editar' : 'Novo'} Pedido</div>
-      <button class="modal-close" onclick="closeModal()">×</button>
-    </div>
-    <div style="padding:12px 24px 0;border-bottom:1px solid var(--border-light)">
-      <div class="tabs" style="margin-bottom:-1px">
-        <button type="button" class="tab-btn active" data-tab="dados" onclick="switchFormTab('dados')">Dados</button>
-        <button type="button" class="tab-btn" data-tab="valores" onclick="switchFormTab('valores')">Valores e Datas</button>
-        <button type="button" class="tab-btn" data-tab="faturacao" onclick="switchFormTab('faturacao')">Faturação</button>
-      </div>
-    </div>
-    <div class="modal-body">
-      <form id="form-inspect" onsubmit="return false">
-        <div id="form-tab-dados">
-        <div class="form-row">
-          <div class="form-group">
-            <label>Referência</label>
-            <input class="form-control" name="referencia" value="${escapeHtml(r.referencia)}" placeholder="Ref. do cliente / processo">
-          </div>
-          <div class="form-group">
-            <label>Pedido <span class="required">*</span></label>
-            <input type="date" class="form-control" name="data_pedido" value="${r.data_pedido ?? ''}" required>
-          </div>
-        </div>
-
-        <div class="form-group">
-          <label>Estado</label>
-          <input class="form-control" value="${escapeHtml(r.estado || 'Em Aberto')}" disabled>
-          <input type="hidden" name="estado" value="${escapeHtml(r.estado || 'Em Aberto')}">
-        </div>
-
-        <div class="form-row">
-          <div class="form-group">
-            <label>Cliente <span class="required">*</span></label>
-            <input class="form-control" name="cliente" value="${escapeHtml(r.cliente)}" required>
-          </div>
-          <div class="form-group">
-            <label>Telemóvel</label>
-            <input class="form-control" name="telefone" value="${escapeHtml(r.telefone)}">
-          </div>
-        </div>
-
-        <div class="form-group">
-          <label>Email</label>
-          <input type="email" class="form-control" name="email" value="${escapeHtml(r.email)}">
-        </div>
-
-        <div class="form-row">
-          <div class="form-group">
-            <label>Morada</label>
-            <input class="form-control" name="morada" value="${escapeHtml(r.morada)}" placeholder="Rua, nº, CP">
-          </div>
-          <div class="form-group">
-            <label>Localização</label>
-            <input class="form-control" name="localizacao" value="${escapeHtml(r.localizacao)}" placeholder="Cidade / Concelho">
-          </div>
-        </div>
-
-        <div class="form-row">
-          <div class="form-group">
-            <label>Tipo de Serviço</label>
-            <select class="form-control" name="tipo_servico">
-              <option value="">Selecionar...</option>
-              ${tipoOpts}
-            </select>
-          </div>
-          <div class="form-group">
-            <label>Canal de Origem</label>
-            <select class="form-control" name="canal_origem">
-              <option value="">Selecionar...</option>
-              ${canalOpts}
-            </select>
-          </div>
-        </div>
-
-        <div class="form-group">
-          <label>Notas</label>
-          <textarea class="form-control" name="notas" rows="3" style="min-height:80px">${escapeHtml(r.notas)}</textarea>
-        </div>
-
-        </div>
-
-        <!-- Valores e datas de transição: editáveis em qualquer estado -->
-        <div id="form-tab-valores" style="display:none">
-
-          <div class="form-row">
-            <div class="form-group">
-              <label>Valor s/ IVA (€)</label>
-              <input type="number" step="0.01" class="form-control" name="valor_sem_iva" value="${r.valor_sem_iva ?? ''}">
-            </div>
-            <div class="form-group">
-              <label>Valor Adjudicado (€)</label>
-              <input type="number" step="0.01" class="form-control" name="valor_adjudicado" value="${r.valor_adjudicado ?? ''}">
-            </div>
-          </div>
-
-          <div class="form-row-3">
-            <div class="form-group">
-              <label>Pendente</label>
-              <input type="date" class="form-control" name="data_pendente" value="${r.data_pendente ?? ''}">
-            </div>
-            <div class="form-group">
-              <label>Enviada</label>
-              <input type="date" class="form-control" name="data_envio" value="${r.data_envio ?? ''}">
-            </div>
-            <div class="form-group">
-              <label>Adjudicada</label>
-              <input type="date" class="form-control" name="data_adjudicacao" value="${r.data_adjudicacao ?? ''}">
-            </div>
-            <div class="form-group">
-              <label>Agendada</label>
-              <input type="date" class="form-control" name="data_agendada" value="${r.data_agendada ?? ''}">
-            </div>
-            <div class="form-group">
-              <label>Realizada</label>
-              <input type="date" class="form-control" name="data_realizacao" value="${r.data_realizacao ?? ''}">
-            </div>
-            <div class="form-group">
-              <label>Com Relatório</label>
-              <input type="date" class="form-control" name="data_relatorio" value="${r.data_relatorio ?? ''}">
-            </div>
-            <div class="form-group">
-              <label>Fechada</label>
-              <input type="date" class="form-control" name="data_fechado" value="${r.data_fechado ?? ''}">
-            </div>
-            <div class="form-group">
-              <label>Cancelada</label>
-              <input type="date" class="form-control" name="data_cancelado" value="${r.data_cancelado ?? ''}">
-            </div>
-            <div class="form-group">
-              <label>Não Adjudicada</label>
-              <input type="date" class="form-control" name="data_nao_adjudicacao" value="${r.data_nao_adjudicacao ?? ''}">
-            </div>
-            <div class="form-group" style="grid-column:3">
-              <label>Motivo</label>
-              <select class="form-control" name="motivo_nao_adjudicacao">
-                <option value="">—</option>
-                ${(() => {
-                  const ops = ['Preço','Prazo','Concorrência','Sem feedback','Falta de Resposta','Pendentes sem Resposta','Outro'];
-                  const atual = r.motivo_nao_adjudicacao;
-                  // motivos antigos em texto livre continuam visíveis e não se perdem ao gravar
-                  if (atual && !ops.includes(atual)) ops.push(atual);
-                  return ops.map(o => `<option value="${escapeHtml(o)}" ${atual === o ? 'selected' : ''}>${escapeHtml(o)}</option>`).join('');
-                })()}
-              </select>
-            </div>
-          </div>
-        </div>
-
-        <div id="form-tab-faturacao" style="display:none">
-          <div class="form-group">
-            <label style="font-weight:600;color:var(--navy);display:block;margin-bottom:12px">Dados de faturação</label>
-          </div>
-          <div class="form-group">
-            <label>Nome</label>
-            <input class="form-control" name="fat_nome" value="${escapeHtml(r.fat_nome)}" placeholder="Nome / Razão social">
-          </div>
-          <div class="form-row">
-            <div class="form-group">
-              <label>NIF</label>
-              <input class="form-control" name="fat_nif" value="${escapeHtml(r.fat_nif)}" placeholder="000000000">
-            </div>
-            <div class="form-group">
-              <label>Código Postal</label>
-              <input class="form-control" name="fat_codigo_postal" value="${escapeHtml(r.fat_codigo_postal)}" placeholder="0000-000">
-            </div>
-          </div>
-          <div class="form-group">
-            <label>Morada</label>
-            <input class="form-control" name="fat_morada" value="${escapeHtml(r.fat_morada)}" placeholder="Rua, nº">
-          </div>
-          <div class="form-group">
-            <label>Localidade</label>
-            <input class="form-control" name="fat_localidade" value="${escapeHtml(r.fat_localidade)}">
-          </div>
-
-          <div style="margin-top:24px;border-top:1px solid var(--border-light);padding-top:16px">
-            <label style="font-weight:600;color:var(--navy);display:block;margin-bottom:12px">Tranche 1 — Adjudicação (50%)</label>
-            <div class="form-row-3">
-              <div class="form-group">
-                <label>Valor (€)</label>
-                <input type="number" step="0.01" class="form-control" name="fat1_valor" value="${r.fat1_valor ?? ''}">
-              </div>
-              <div class="form-group">
-                <label>Fatura enviada</label>
-                <input type="date" class="form-control" name="fat1_enviada" value="${r.fat1_enviada ?? ''}">
-              </div>
-              <div class="form-group">
-                <label>Pagamento efetuado</label>
-                <input type="date" class="form-control" name="fat1_pago" value="${r.fat1_pago ?? ''}">
-              </div>
-            </div>
-          </div>
-
-          <div style="margin-top:16px;border-top:1px solid var(--border-light);padding-top:16px">
-            <label style="font-weight:600;color:var(--navy);display:block;margin-bottom:12px">Tranche 2 — Com Relatório (50%)</label>
-            <div class="form-row-3">
-              <div class="form-group">
-                <label>Valor (€)</label>
-                <input type="number" step="0.01" class="form-control" name="fat2_valor" value="${r.fat2_valor ?? ''}">
-              </div>
-              <div class="form-group">
-                <label>Fatura enviada</label>
-                <input type="date" class="form-control" name="fat2_enviada" value="${r.fat2_enviada ?? ''}">
-              </div>
-              <div class="form-group">
-                <label>Pagamento efetuado</label>
-                <input type="date" class="form-control" name="fat2_pago" value="${r.fat2_pago ?? ''}">
-              </div>
-            </div>
-          </div>
-
-          <div style="margin-top:16px;border-top:1px solid var(--border-light);padding-top:16px">
-            <label style="font-weight:600;color:var(--navy);display:block;margin-bottom:12px">Resultado da operação</label>
-            <div class="form-row-3">
-              <div class="form-group">
-                <label>Custo (€)</label>
-                <input type="number" step="0.01" class="form-control" name="custo" value="${r.custo ?? ''}" placeholder="0,00">
-              </div>
-              <div class="form-group">
-                <label>Total Recebido (€)</label>
-                <input class="form-control" value="${fmtCurrency((Number(r.fat1_pago ? r.fat1_valor : 0) || 0) + (Number(r.fat2_pago ? r.fat2_valor : 0) || 0))}" disabled style="background:var(--bg-muted)">
-              </div>
-              <div class="form-group">
-                <label>Resultado (€)</label>
-                <input class="form-control" value="${fmtCurrency(((Number(r.fat1_pago ? r.fat1_valor : 0) || 0) + (Number(r.fat2_pago ? r.fat2_valor : 0) || 0)) - (Number(r.custo) || 0))}" disabled style="background:var(--bg-muted);font-weight:600">
-              </div>
-            </div>
-            <div class="text-small text-muted">Total Recebido = soma das tranches efetivamente pagas. Resultado = Total Recebido − Custo.</div>
-          </div>
-        </div>
-      </form>
-    </div>
-    <div class="modal-footer">
-      <button class="btn btn-secondary" onclick="closeModal()">Cancelar</button>
-      <button class="btn btn-primary" onclick="saveInspect('${id || ''}')">${id ? 'Atualizar' : 'Criar Pedido'}</button>
-    </div>
-  `);
-}
-
 function switchFormTab(tab) {
   ['dados', 'valores', 'faturacao'].forEach(t => {
     const el = $('#form-tab-' + t);
@@ -4733,13 +4458,234 @@ function switchFormTab(tab) {
   document.querySelectorAll('.modal .tab-btn[data-tab]').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
 }
 
+// ===== Pedido Inspect: um só ecrã para consulta e edição (mesma disposição; "Editar" torna os campos editáveis no sítio) =====
+function openInspectModal(id) { return openInspectRecord(id || null, 'editar'); }
+function openInspectDetail(id) { return openInspectRecord(id, 'ver'); }
+
+const INSPECT_MOTIVOS = ['Preço','Prazo','Concorrência','Sem feedback','Falta de Resposta','Pendentes sem Resposta','Outro'];
+
+function inspField(r, edit, d) {
+  const pos = d.span ? `grid-column: span ${d.span};` : (d.col ? `grid-column: ${d.col};` : '');
+  const lbl = `<label class="text-small text-muted">${d.l}${edit && d.req ? ' <span class="required">*</span>' : ''}</label>`;
+  const v = r[d.k];
+  if (d.calc) return `<div class="rec-f" style="${pos}">${lbl}<div class="rec-v" style="${d.estilo ? d.estilo(r) : ''}">${d.calc(r)}</div></div>`;
+  if (!edit) {
+    const vazio = v === null || v === undefined || v === '';
+    let txt = '—';
+    if (!vazio) txt = d.t === 'date' ? fmtDate(v) : d.t === 'money' ? fmtCurrency(v) : escapeHtml(v);
+    return `<div class="rec-f" style="${pos}">${lbl}<div class="rec-v" style="${d.t === 'textarea' ? 'white-space:pre-wrap;' : ''}${!vazio && d.estilo ? d.estilo(r) : ''}">${txt}</div></div>`;
+  }
+  let inp;
+  if (d.t === 'select') {
+    const ops = [...new Set([...(d.ops || []), v].filter(Boolean))];   // valores antigos fora da lista não se perdem
+    inp = `<select class="form-control" name="${d.k}"><option value="">${d.vazio || '—'}</option>${ops.map(o => `<option value="${escapeHtml(o)}" ${v === o ? 'selected' : ''}>${escapeHtml(o)}</option>`).join('')}</select>`;
+  } else if (d.t === 'textarea') {
+    inp = `<textarea class="form-control" name="${d.k}" rows="3" style="min-height:70px">${escapeHtml(v)}</textarea>`;
+  } else {
+    const type = { date: 'date', money: 'number', email: 'email' }[d.t] || 'text';
+    inp = `<input type="${type}" ${d.t === 'money' ? 'step="0.01"' : ''} class="form-control" name="${d.k}" value="${escapeHtml(v)}" ${d.req ? 'required' : ''} ${d.ph ? `placeholder="${d.ph}"` : ''}>`;
+  }
+  return `<div class="rec-f" style="${pos}">${lbl}${inp}</div>`;
+}
+
+const inspSub = t => `<div class="rec-sub">${t}</div>`;
+
+function inspectRecTab(tab) {
+  if (!state.ui) state.ui = {};
+  state.ui.inspectTab = tab;
+  document.querySelectorAll('.rec-pane').forEach(p => p.style.display = p.dataset.tab === tab ? '' : 'none');
+  document.querySelectorAll('.modal .tab-btn[data-rtab]').forEach(b => b.classList.toggle('active', b.dataset.rtab === tab));
+}
+
+async function openInspectRecord(id, modo) {
+  const novo = !id;
+  const edit = novo || modo === 'editar';
+  if (!state.ui) state.ui = {};
+  const hoje = new Date().toISOString().slice(0, 10);
+  const r = novo
+    ? { data_pedido: hoje, data_abertura: hoje, estado: 'Em Aberto' }
+    : state.data.inspect.find(x => x.id === id);
+  if (!r) return;
+
+  let anexos = [];
+  if (!novo) {
+    const { data } = await sb.from('inspect_anexos').select('*').eq('pedido_id', id).order('created_at', { ascending: false });
+    anexos = data || [];
+  }
+  const tabs = [['dados', 'Dados'], ['valores', 'Valores e Datas'], ['faturacao', 'Faturação']];
+  if (!novo) tabs.push(['anexos', `Anexos${anexos.length ? ` (${anexos.length})` : ''}`]);
+  const fups = novo ? [] : state.inspectFollowups.filter(f => f.inspect_id === id).sort((a, b) => a.data.localeCompare(b.data));
+  if (!novo) tabs.push(['followups', `Follow-ups${fups.length ? ` (${fups.length})` : ''}`]);
+  let tabAtiva = novo ? 'dados' : (state.ui.inspectTab || 'dados');
+  if (!tabs.some(t => t[0] === tabAtiva)) tabAtiva = 'dados';
+  const F = d => inspField(r, edit, d);
+
+  // --- Topo: barra de estados, transições e reversão (só pedidos existentes) ---
+  let topo = '';
+  if (!novo) {
+    const ordem = ['Em Aberto','Pendente','Enviada','Adjudicada','Agendada','Realizada','Com Relatório','Fechada'];
+    const isCanc = r.estado === 'Cancelada', isNaoAdj = r.estado === 'Não Adjudicada';
+    const idx = ordem.indexOf(r.estado);
+    const stepper = ordem.map((e, i) => {
+      let cls = 'workflow-step';
+      if (e === r.estado) cls += ' active'; else if (idx >= 0 && i < idx) cls += ' done';
+      return `<span class="${cls}">${e}</span>` + (i < ordem.length - 1 ? '<span class="workflow-arrow">→</span>' : '');
+    }).join('');
+    const trans = CONFIG.INSPECT_WORKFLOW[r.estado] || [];
+    topo = `
+      <div class="workflow-bar">
+        ${isCanc ? `<span class="workflow-step cancelled">Cancelada</span>` : isNaoAdj ? `<span class="workflow-step cancelled">Não Adjudicada</span>` : stepper}
+      </div>
+      ${!edit && canEdit() && trans.length ? `<div class="workflow-actions">${trans.map(t => `
+          <button class="btn ${t.danger ? 'btn-secondary' : 'btn-primary'} btn-sm" onclick='openTransitionModal(${JSON.stringify(id)}, ${JSON.stringify(t)})'>${escapeHtml(t.label)}</button>`).join('')}
+        </div>` : ''}
+      ${!edit && isAdmin() && INSPECT_REVERT_MAP[r.estado] ? `
+        <div style="margin:8px 0 4px">
+          <button class="btn btn-ghost btn-sm" style="color:var(--danger)" onclick="reverterEstadoInspect('${id}')" title="Voltar ao estado anterior (apenas superadmin)">↶ Reverter estado para "${INSPECT_REVERT_MAP[r.estado].para}"</button>
+        </div>` : ''}`;
+  }
+
+  // --- Separadores ---
+  const recebido = x => (Number(x.fat1_pago ? x.fat1_valor : 0) || 0) + (Number(x.fat2_pago ? x.fat2_valor : 0) || 0);
+  const paneDados = `
+    <div class="rec-grid">
+      ${F({ k: 'referencia', l: 'Referência', ph: 'Ref. do cliente / processo' })}
+      ${F({ k: 'tipo_servico', l: 'Tipo Serviço', t: 'select', ops: CONFIG.INSPECT_TIPOS_SERVICO, vazio: 'Selecionar...' })}
+      ${F({ k: 'canal_origem', l: 'Canal', t: 'select', ops: CONFIG.INSPECT_CANAIS, vazio: 'Selecionar...' })}
+      ${F({ k: 'cliente', l: 'Cliente', req: true })}
+      ${F({ k: 'email', l: 'Email', t: 'email' })}
+      ${F({ k: 'telefone', l: 'Telemóvel' })}
+      ${F({ k: 'morada', l: 'Morada', span: 2, ph: 'Rua, nº, CP' })}
+      ${F({ k: 'localizacao', l: 'Localização', ph: 'Cidade / Concelho' })}
+      ${F({ k: 'data_pedido', l: 'Pedido', t: 'date', req: true })}
+      ${F({ k: 'valor_sem_iva', l: 'Valor s/ IVA', t: 'money' })}
+      <div></div>
+      ${F({ k: 'notas', l: 'Notas', t: 'textarea', span: 3 })}
+    </div>
+    ${novo ? `<input type="hidden" name="estado" value="Em Aberto">` : ''}`;
+
+  const vermelho = () => 'color:var(--danger)';
+  const paneValores = `
+    <div class="rec-grid">
+      ${F({ k: 'valor_adjudicado', l: 'Valor Adjudicado', t: 'money' })}
+      <div></div><div></div>
+      ${F({ k: 'data_pendente', l: 'Pendente', t: 'date' })}
+      ${F({ k: 'data_envio', l: 'Enviada', t: 'date' })}
+      ${F({ k: 'data_adjudicacao', l: 'Adjudicada', t: 'date' })}
+      ${F({ k: 'data_agendada', l: 'Agendada', t: 'date' })}
+      ${F({ k: 'data_realizacao', l: 'Realizada', t: 'date' })}
+      ${F({ k: 'data_relatorio', l: 'Com Relatório', t: 'date' })}
+      ${F({ k: 'data_fechado', l: 'Fechada', t: 'date' })}
+      ${F({ k: 'data_cancelado', l: 'Cancelada', t: 'date', estilo: vermelho })}
+      ${F({ k: 'data_nao_adjudicacao', l: 'Não Adjudicada', t: 'date', estilo: vermelho })}
+      ${F({ k: 'motivo_nao_adjudicacao', l: 'Motivo', t: 'select', ops: INSPECT_MOTIVOS, col: 3, estilo: vermelho })}
+    </div>`;
+
+  const paneFaturacao = `
+    <div class="rec-grid">
+      ${F({ k: 'fat_nome', l: 'Nome', span: 2, ph: 'Nome / Razão social' })}
+      ${F({ k: 'fat_nif', l: 'NIF', ph: '000000000' })}
+      ${F({ k: 'fat_morada', l: 'Morada', span: 2, ph: 'Rua, nº' })}
+      ${F({ k: 'fat_codigo_postal', l: 'Código Postal', ph: '0000-000' })}
+      ${F({ k: 'fat_localidade', l: 'Localidade' })}
+      <div></div><div></div>
+      ${inspSub('Adjudicação')}
+      ${F({ k: 'fat1_valor', l: 'Valor', t: 'money' })}
+      ${F({ k: 'fat1_enviada', l: 'Enviada', t: 'date' })}
+      ${F({ k: 'fat1_pago', l: 'Pagamento', t: 'date' })}
+      ${inspSub('Relatório')}
+      ${F({ k: 'fat2_valor', l: 'Valor', t: 'money' })}
+      ${F({ k: 'fat2_enviada', l: 'Enviada', t: 'date' })}
+      ${F({ k: 'fat2_pago', l: 'Pagamento', t: 'date' })}
+      ${inspSub('Resultado')}
+      ${F({ k: 'custo', l: 'Custo', t: 'money' })}
+      ${F({ k: '_recebido', l: 'Total Recebido', calc: x => fmtCurrency(recebido(x)) })}
+      ${F({ k: '_resultado', l: 'Resultado', calc: x => `<strong>${fmtCurrency(recebido(x) - (Number(x.custo) || 0))}</strong>`,
+            estilo: x => { const v = recebido(x) - (Number(x.custo) || 0); return v ? `color:${v > 0 ? 'var(--success)' : 'var(--danger)'}` : ''; } })}
+    </div>`;
+
+  let paneAnexos = '', paneFups = '';
+  if (!novo) {
+    const podeGen = ['Em Aberto', 'Pendente', 'Enviada', 'Adjudicada'].includes(r.estado);
+    const podeRel = r.estado === 'Com Relatório';
+    paneAnexos = `
+      ${canEdit() && !edit ? `<div class="flex gap-sm" style="justify-content:flex-end;margin-bottom:12px">
+        ${podeGen ? `<button class="btn btn-secondary btn-sm" onclick="uploadAnexo('${id}', 'generico')">+ Adicionar</button>` : ''}
+        ${podeRel ? `<button class="btn btn-gold btn-sm" onclick="uploadAnexo('${id}', 'relatorio')">+ Adicionar Relatório</button>
+                     <button class="btn btn-secondary btn-sm" onclick="uploadAnexo('${id}', 'generico')">+ Outro</button>` : ''}
+      </div>` : ''}
+      ${anexos.length === 0 ? `<div class="text-muted text-small">Sem anexos.</div>` : anexos.map(a => `
+        <div class="anexo-item ${a.tipo === 'relatorio' ? 'relatorio' : ''}">
+          <span class="anexo-icon">${a.tipo === 'relatorio' ? '📄' : iconForMime(a.mime_type, a.nome)}</span>
+          <div class="anexo-info">
+            <div class="anexo-nome">${escapeHtml(a.nome)}${a.tipo === 'relatorio' ? ' <span style="color:var(--gold-dark);font-size:10px;font-weight:700">RELATÓRIO</span>' : ''}</div>
+            <div class="anexo-meta">${fmtBytes(a.tamanho_bytes)} · ${fmtDateTime(a.created_at)}</div>
+          </div>
+          <div class="anexo-actions">
+            <button class="btn btn-ghost btn-sm" onclick="downloadAnexo('${a.storage_path}', '${escapeHtml(a.nome).replace(/'/g, "\\'")}')">⬇</button>
+            ${isAdmin() && !edit ? `<button class="btn btn-ghost btn-sm" style="color:var(--danger)" onclick="deleteAnexo('${a.id}', '${a.storage_path}', '${id}')">🗑</button>` : ''}
+          </div>
+        </div>`).join('')}`;
+
+    const meioIcon = { 'Telefone': '📞', 'Email': '📧', 'Whatsapp': '💬' };
+    paneFups = `
+      ${fups.length === 0 ? `<div class="text-muted text-small" style="margin-bottom:12px">Sem contactos registados.</div>` : fups.map(f => `
+        <div style="display:flex;gap:10px;padding:8px 0;border-bottom:0.5px solid var(--border-light);align-items:flex-start">
+          <div style="flex-shrink:0;font-size:18px;line-height:1;padding-top:2px">${meioIcon[f.meio] || '💬'}</div>
+          <div style="flex:1">
+            <div style="display:flex;gap:8px;align-items:center;margin-bottom:3px">
+              <span class="text-small text-muted">${fmtDate(f.data)}</span><strong style="font-size:12px">${escapeHtml(f.meio)}</strong>
+            </div>
+            <div style="font-size:12px;white-space:pre-wrap">${escapeHtml(f.info)}</div>
+          </div>
+          ${isAdmin() && !edit ? `<button class="btn btn-ghost btn-sm" style="color:var(--danger);flex-shrink:0" onclick="deleteFollowup('${f.id}','${id}')">🗑</button>` : ''}
+        </div>`).join('')}
+      ${canEdit() && !edit && ['Pendente', 'Enviada'].includes(r.estado) ? `
+        <div style="margin-top:12px;padding-top:12px;border-top:0.5px solid var(--border-light)">
+          <div class="rec-sub" style="border:0;padding:0;margin:0 0 8px">Registar Contacto</div>
+          <div style="display:flex;gap:8px;align-items:flex-start;flex-wrap:wrap">
+            <input id="fu-data-${id}" type="date" class="form-control" value="${hoje}" style="width:140px;flex-shrink:0">
+            <select id="fu-meio-${id}" class="form-control" style="width:130px;flex-shrink:0">
+              <option value="Telefone">📞 Telefone</option><option value="Email">📧 Email</option><option value="Whatsapp">💬 Whatsapp</option>
+            </select>
+            <textarea id="fu-info-${id}" class="form-control" rows="2" placeholder="O que foi dito / resultado do contacto..." style="flex:1;min-width:180px;resize:vertical"></textarea>
+            <button class="btn btn-primary btn-sm" style="flex-shrink:0;align-self:flex-end" onclick="saveFollowup('${id}')">Guardar</button>
+          </div>
+        </div>` : ''}`;
+  }
+
+  const panes = { dados: paneDados, valores: paneValores, faturacao: paneFaturacao, anexos: paneAnexos, followups: paneFups };
+  const corpo = tabs.map(([t]) => `<div class="rec-pane" data-tab="${t}" style="${t === tabAtiva ? '' : 'display:none'}">${panes[t]}</div>`).join('');
+
+  showModal(`
+    <div class="modal-header">
+      <div class="modal-title">${novo ? 'Novo Pedido' : escapeHtml(r.cliente)}</div>
+      <button class="modal-close" onclick="closeModal()">×</button>
+    </div>
+    <div class="modal-body">
+      ${topo}
+      <div class="tabs" style="margin:${novo ? '0' : '12px'} 0 16px">
+        ${tabs.map(([t, l]) => `<button type="button" class="tab-btn ${t === tabAtiva ? 'active' : ''}" data-rtab="${t}" onclick="inspectRecTab('${t}')">${l}</button>`).join('')}
+      </div>
+      ${edit ? `<form id="form-inspect" onsubmit="return false">${corpo}</form>` : corpo}
+    </div>
+    <div class="modal-footer">
+      ${edit
+        ? `<button class="btn btn-secondary" onclick="${novo ? 'closeModal()' : `openInspectRecord('${id}', 'ver')`}">Cancelar</button>
+           <button class="btn btn-primary" onclick="saveInspect('${id || ''}')">${novo ? 'Criar Pedido' : 'Guardar'}</button>`
+        : `<button class="btn btn-secondary" onclick="closeModal()">Fechar</button>
+           ${canEdit() ? `<button class="btn btn-primary" onclick="openInspectRecord('${id}', 'editar')">Editar</button>` : ''}`}
+    </div>
+  `, 'lg');
+}
+
 async function saveInspect(id) {
   const form = $('#form-inspect');
   const fd = new FormData(form);
   const rec = {};
   fd.forEach((v, k) => { rec[k] = v === '' ? null : v; });
   if (!rec.cliente || !rec.data_pedido) {
-    showToast('Cliente e Data Pedido são obrigatórios', 'error');
+    showToast('Cliente e Pedido (data) são obrigatórios', 'error');
     return;
   }
   if (rec.valor_sem_iva) rec.valor_sem_iva = parseFloat(rec.valor_sem_iva);
@@ -4775,9 +4721,9 @@ async function saveInspect(id) {
     ({ error } = await sb.from('inspect_pedidos').insert(rec));
   }
   if (error) { showToast('Erro: ' + error.message, 'error'); return; }
-  closeModal();
   await reloadTable('inspect');
   renderInspect();
+  if (id) openInspectRecord(id, 'ver'); else closeModal();
   showToast(id ? 'Pedido atualizado' : 'Pedido criado', 'success');
 }
 
@@ -4824,190 +4770,6 @@ async function reverterEstadoInspect(id) {
   closeModal();
   openInspectDetail(id);
   showToast(`Estado revertido para ${map.para}`, 'success');
-}
-
-async function openInspectDetail(id) {
-  const r = state.data.inspect.find(x => x.id === id);
-  if (!r) return;
-
-  // Carregar anexos
-  const { data: anexos } = await sb.from('inspect_anexos')
-    .select('*').eq('pedido_id', id).order('created_at', { ascending: false });
-
-  const transicoesPossiveis = CONFIG.INSPECT_WORKFLOW[r.estado] || [];
-
-  // Anexos visíveis em: Em Aberto, Pendente, Adjudicada (e Com Relatório para o relatório)
-  const podeAnexarGenerico = ['Em Aberto', 'Pendente', 'Enviada', 'Adjudicada'].includes(r.estado);
-  const podeAnexarRelatorio = r.estado === 'Com Relatório';
-  const mostraAnexos = podeAnexarGenerico || podeAnexarRelatorio || (anexos && anexos.length > 0);
-
-  // Workflow stepper
-  const ordemEstados = ['Em Aberto','Pendente','Enviada','Adjudicada','Agendada','Realizada','Com Relatório','Fechada'];
-  const isCancelado = r.estado === 'Cancelada';
-  const isNaoAdj = r.estado === 'Não Adjudicada';
-  const idxAtual = ordemEstados.indexOf(r.estado);
-
-  const stepperHTML = ordemEstados.map((estado, i) => {
-    let cls = 'workflow-step';
-    if (isCancelado) cls += ' cancelled';
-    else if (estado === r.estado) cls += ' active';
-    else if (idxAtual >= 0 && i < idxAtual) cls += ' done';
-    return `<span class="${cls}">${estado}</span>` + (i < ordemEstados.length - 1 ? '<span class="workflow-arrow">→</span>' : '');
-  }).join('');
-
-  showModal(`
-    <div class="modal-header">
-      <div>
-        <div class="modal-title">${escapeHtml(r.cliente)}</div>
-        ${r.id_pedido ? `<div class="text-small text-muted">${escapeHtml(r.id_pedido)}</div>` : ''}
-      </div>
-      <button class="modal-close" onclick="closeModal()">×</button>
-    </div>
-    <div class="modal-body">
-
-      <!-- Workflow stepper -->
-      <div class="workflow-bar">
-        ${isCancelado ? `<span class="workflow-step cancelled">Cancelada</span>` : ''}
-        ${isNaoAdj ? `<span class="workflow-step cancelled">Não Adjudicada</span>` : ''}
-        ${!isCancelado && !isNaoAdj ? stepperHTML : ''}
-      </div>
-
-      ${canEdit() && transicoesPossiveis.length > 0 ? `
-        <div class="workflow-actions">
-          ${transicoesPossiveis.map(t => `
-            <button class="btn ${t.danger ? 'btn-secondary' : 'btn-primary'} btn-sm"
-                    onclick='openTransitionModal(${JSON.stringify(id)}, ${JSON.stringify(t)})'>
-              ${escapeHtml(t.label)}
-            </button>
-          `).join('')}
-        </div>
-      ` : ''}
-
-      ${isAdmin() && INSPECT_REVERT_MAP[r.estado] ? `
-        <div style="margin: 8px 0 16px">
-          <button class="btn btn-ghost btn-sm" style="color:var(--danger)"
-                  onclick="reverterEstadoInspect('${id}')"
-                  title="Voltar ao estado anterior (apenas superadmin)">
-            ↶ Reverter estado para "${INSPECT_REVERT_MAP[r.estado].para}"
-          </button>
-        </div>
-      ` : ''}
-
-      <!-- Dados -->
-      <div class="form-row-3 mb-lg" style="row-gap:12px">
-        <div><label class="text-small text-muted">Referência</label><div>${r.referencia ? escapeHtml(r.referencia) : '—'}</div></div>
-        <div><label class="text-small text-muted">Tipo Serviço</label><div>${r.tipo_servico ? escapeHtml(r.tipo_servico) : '—'}</div></div>
-        <div><label class="text-small text-muted">Canal</label><div>${r.canal_origem ? escapeHtml(r.canal_origem) : '—'}</div></div>
-        <div><label class="text-small text-muted">Cliente</label><div>${r.cliente ? escapeHtml(r.cliente) : '—'}</div></div>
-        <div><label class="text-small text-muted">Email</label><div>${r.email ? escapeHtml(r.email) : '—'}</div></div>
-        <div><label class="text-small text-muted">Telefone</label><div>${r.telefone ? escapeHtml(r.telefone) : '—'}</div></div>
-        <div style="grid-column: span 2"><label class="text-small text-muted">Morada</label><div>${r.morada ? escapeHtml(r.morada) : '—'}</div></div>
-        <div><label class="text-small text-muted">Localização</label><div>${r.localizacao ? escapeHtml(r.localizacao) : '—'}</div></div>
-        <div><label class="text-small text-muted">Valor s/ IVA</label><div>${fmtCurrency(r.valor_sem_iva)}</div></div>
-      </div>
-
-      <!-- Datas de transição (sempre visíveis, vazias quando não aplicáveis) -->
-      <div class="card mb-lg">
-        <div class="card-header"><div class="card-title">Histórico de datas</div></div>
-        <div class="card-body">
-          <div class="form-row-3">
-            <div><label class="text-small text-muted">Pedido</label><div>${fmtDate(r.data_pedido)}</div></div>
-            <div><label class="text-small text-muted">Pendente</label><div>${fmtDate(r.data_pendente)}</div></div>
-            <div><label class="text-small text-muted">Enviada</label><div>${fmtDate(r.data_envio)}</div></div>
-            <div><label class="text-small text-muted">Adjudicada</label><div>${fmtDate(r.data_adjudicacao)}</div></div>
-            <div><label class="text-small text-muted">Agendada</label><div>${fmtDate(r.data_agendada)}</div></div>
-            <div><label class="text-small text-muted">Realizada</label><div>${fmtDate(r.data_realizacao)}</div></div>
-            <div><label class="text-small text-muted">Com Relatório</label><div>${fmtDate(r.data_relatorio)}</div></div>
-            <div><label class="text-small text-muted">Fechada</label><div>${fmtDate(r.data_fechado)}</div></div>
-            ${r.data_cancelado ? `<div><label class="text-small text-muted">Cancelada</label><div style="color:var(--danger)">${fmtDate(r.data_cancelado)}</div></div>` : ''}
-            ${r.data_nao_adjudicacao ? `<div><label class="text-small text-muted">Não Adjudicada</label><div style="color:var(--danger)">${fmtDate(r.data_nao_adjudicacao)}${r.motivo_nao_adjudicacao ? `<div class="text-small">${escapeHtml(r.motivo_nao_adjudicacao)}</div>` : ''}</div></div>` : ''}
-          </div>
-        </div>
-      </div>
-
-      ${r.motivo_nao_adjudicacao ? `<div class="mb-lg"><label class="text-small text-muted">Motivo da não adjudicação</label><div style="white-space:pre-wrap;padding-top:4px;color:var(--danger)">${escapeHtml(r.motivo_nao_adjudicacao)}</div></div>` : ''}
-
-      ${r.notas ? `<div class="mb-lg"><label class="text-small text-muted">Notas</label><div style="white-space:pre-wrap;padding-top:4px;">${escapeHtml(r.notas)}</div></div>` : ''}
-
-      ${mostraAnexos ? `
-        <div class="card mb-lg">
-          <div class="card-header">
-            <div class="card-title">Anexos${anexos && anexos.length ? ` (${anexos.length})` : ''}</div>
-            ${canEdit() ? `
-              <div class="flex gap-sm">
-                ${podeAnexarGenerico ? `<button class="btn btn-secondary btn-sm" onclick="uploadAnexo('${id}', 'generico')">+ Adicionar</button>` : ''}
-                ${podeAnexarRelatorio ? `<button class="btn btn-gold btn-sm" onclick="uploadAnexo('${id}', 'relatorio')">+ Adicionar Relatório</button>` : ''}
-                ${podeAnexarRelatorio ? `<button class="btn btn-secondary btn-sm" onclick="uploadAnexo('${id}', 'generico')">+ Outro</button>` : ''}
-              </div>
-            ` : ''}
-          </div>
-          <div class="card-body">
-            ${(!anexos || anexos.length === 0) ? `<div class="text-muted text-small">Sem anexos</div>` : anexos.map(a => `
-              <div class="anexo-item ${a.tipo === 'relatorio' ? 'relatorio' : ''}">
-                <span class="anexo-icon">${a.tipo === 'relatorio' ? '📄' : iconForMime(a.mime_type, a.nome)}</span>
-                <div class="anexo-info">
-                  <div class="anexo-nome">${escapeHtml(a.nome)}${a.tipo === 'relatorio' ? ' <span style="color:var(--gold-dark);font-size:10px;font-weight:700">RELATÓRIO</span>' : ''}</div>
-                  <div class="anexo-meta">${fmtBytes(a.tamanho_bytes)} · ${fmtDateTime(a.created_at)}</div>
-                </div>
-                <div class="anexo-actions">
-                  <button class="btn btn-ghost btn-sm" onclick="downloadAnexo('${a.storage_path}', '${escapeHtml(a.nome).replace(/'/g, "\\'")}')">⬇</button>
-                  ${isAdmin() ? `<button class="btn btn-ghost btn-sm" style="color:var(--danger)" onclick="deleteAnexo('${a.id}', '${a.storage_path}', '${id}')">🗑</button>` : ''}
-                </div>
-              </div>
-            `).join('')}
-          </div>
-        </div>
-      ` : ''}
-
-      ${['Pendente','Enviada'].includes(r.estado) ? (() => {
-        const fups = state.inspectFollowups.filter(f => f.inspect_id === id).sort((a,b) => a.data.localeCompare(b.data));
-        const meioIcon = { 'Telefone': '📞', 'Email': '📧', 'Whatsapp': '💬' };
-        const hoje = new Date().toISOString().slice(0,10);
-        return `
-        <div class="card mb-lg">
-          <div class="card-header">
-            <div class="card-title">💬 Follow-ups${fups.length ? ` (${fups.length})` : ''}</div>
-          </div>
-          <div class="card-body">
-            ${fups.length === 0
-              ? `<div class="text-muted text-small" style="margin-bottom:12px">Sem contactos registados.</div>`
-              : fups.map(f => `
-                <div style="display:flex;gap:10px;padding:8px 0;border-bottom:0.5px solid var(--border-light);align-items:flex-start">
-                  <div style="flex-shrink:0;font-size:18px;line-height:1;padding-top:2px">${meioIcon[f.meio] || '💬'}</div>
-                  <div style="flex:1">
-                    <div style="display:flex;gap:8px;align-items:center;margin-bottom:3px">
-                      <strong style="font-size:12px">${escapeHtml(f.meio)}</strong>
-                      <span class="text-small text-muted">${fmtDate(f.data)}</span>
-                    </div>
-                    <div style="font-size:12px;color:var(--text);white-space:pre-wrap">${escapeHtml(f.info)}</div>
-                  </div>
-                  ${isAdmin() ? `<button class="btn btn-ghost btn-sm" style="color:var(--danger);flex-shrink:0" onclick="deleteFollowup('${f.id}','${id}')">🗑</button>` : ''}
-                </div>`).join('')}
-            ${canEdit() ? `
-              <div style="margin-top:12px;padding-top:12px;border-top:0.5px solid var(--border-light)">
-                <div style="font-size:11px;font-weight:700;margin-bottom:8px;text-transform:uppercase;letter-spacing:.5px">Registar Contacto</div>
-                <div style="display:flex;gap:8px;align-items:flex-start;flex-wrap:wrap">
-                  <input id="fu-data-${id}" type="date" class="form-control" value="${hoje}" style="width:140px;flex-shrink:0">
-                  <select id="fu-meio-${id}" class="form-control" style="width:130px;flex-shrink:0">
-                    <option value="Telefone">📞 Telefone</option>
-                    <option value="Email">📧 Email</option>
-                    <option value="Whatsapp">💬 Whatsapp</option>
-                  </select>
-                  <textarea id="fu-info-${id}" class="form-control" rows="2" placeholder="O que foi dito / resultado do contacto..." style="flex:1;min-width:180px;resize:vertical"></textarea>
-                  <button class="btn btn-primary btn-sm" style="flex-shrink:0;align-self:flex-end" onclick="saveFollowup('${id}')">Guardar</button>
-                </div>
-              </div>
-            ` : ''}
-          </div>
-        </div>`;
-      })() : ''}
-
-    </div>
-    <div class="modal-footer">
-      <button class="btn btn-secondary" onclick="closeModal()">Fechar</button>
-      ${canEdit() ? `<button class="btn btn-primary" onclick="closeModal(); openInspectModal('${r.id}')">Editar</button>` : ''}
-    </div>
-  `, 'lg');
 }
 
 // ---------- FOLLOW-UPS ----------
