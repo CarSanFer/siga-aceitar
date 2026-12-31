@@ -929,7 +929,7 @@
         <span class="dot">●</span>
         <div class="brand-meta">
           <span class="subtitle">Sist. Integrado Gestão Aceitar</span>
-          <span class="app-version" title="Versão da aplicação">v2026.12.31-10h00</span>
+          <span class="app-version" title="Versão da aplicação">v2026.12.31-10h15</span>
         </div>
       </div>
       <div class="navbar-links" id="navbar-links">
@@ -1094,7 +1094,7 @@ const CONFIG = {
       { para: 'Pendente', label: 'Marcar como Pendente', dataField: 'data_pendente', dataLabel: 'Data' },
       { para: 'Enviada', label: 'Marcar como Enviada', dataField: 'data_envio', dataLabel: 'Data de envio',
         extras: [
-          { field: 'valor_sem_iva', label: 'Valor s/ IVA (€)', type: 'number' },
+          { field: 'valor_sem_iva', label: 'Valor Proposto (€)', type: 'number' },
           { field: '_anexo_proposta', label: 'Anexar proposta', type: 'file' }
         ] },
       { para: 'Cancelada', label: 'Cancelar', dataField: 'data_cancelado', dataLabel: 'Data de cancelamento', danger: true }
@@ -1102,7 +1102,7 @@ const CONFIG = {
     'Pendente': [
       { para: 'Enviada', label: 'Marcar como Enviada', dataField: 'data_envio', dataLabel: 'Data de envio',
         extras: [
-          { field: 'valor_sem_iva', label: 'Valor s/ IVA (€)', type: 'number' },
+          { field: 'valor_sem_iva', label: 'Valor Proposto (€)', type: 'number' },
           { field: '_anexo_proposta', label: 'Anexar proposta', type: 'file' }
         ] },
       { para: 'Cancelada', label: 'Cancelar', dataField: 'data_cancelado', dataLabel: 'Data de cancelamento', danger: true }
@@ -4475,7 +4475,9 @@ function inspField(r, edit, d) {
   const pos = d.span ? `grid-column: span ${d.span};` : (d.col ? `grid-column: ${d.col};` : '');
   const lbl = `<label class="text-small text-muted">${d.l}${edit && d.req ? ' <span class="required">*</span>' : ''}</label>`;
   const v = r[d.k];
-  if (d.calc) return `<div class="rec-f" style="${pos}">${lbl}<div class="rec-v" style="${d.estilo ? d.estilo(r) : ''}">${d.calc(r)}</div></div>`;
+  if (d.calc) return edit
+    ? `<div class="rec-f" style="${pos}">${lbl}<div class="form-control" style="background:var(--bg-muted);display:flex;align-items:center;${d.estilo ? d.estilo(r) : ''}">${d.calc(r)}</div></div>`
+    : `<div class="rec-f" style="${pos}">${lbl}<div class="rec-v" style="${d.estilo ? d.estilo(r) : ''}">${d.calc(r)}</div></div>`;
   if (!edit) {
     const vazio = v === null || v === undefined || v === '';
     let txt = '—';
@@ -4496,6 +4498,16 @@ function inspField(r, edit, d) {
 }
 
 const inspSub = t => `<div class="rec-sub">${t}</div>`;
+
+// Mantém o ecrã sempre com a mesma altura: as áreas dos separadores ficam com a altura do maior
+function inspectRecFixarAltura() {
+  const panes = [...document.querySelectorAll('.rec-pane')];
+  if (!panes.length) return;
+  const vis = panes.map(p => p.style.display);
+  let max = 0;
+  panes.forEach(p => { p.style.display = ''; max = Math.max(max, p.offsetHeight); p.style.display = 'none'; });
+  panes.forEach((p, i) => { p.style.display = vis[i]; p.style.minHeight = max + 'px'; });
+}
 
 function inspectRecTab(tab) {
   if (!state.ui) state.ui = {};
@@ -4564,9 +4576,6 @@ async function openInspectRecord(id, modo) {
       ${F({ k: 'telefone', l: 'Telemóvel' })}
       ${F({ k: 'morada', l: 'Morada', req: true, span: 2, ph: 'Rua, nº, CP' })}
       ${F({ k: 'localizacao', l: 'Localização', req: true, ph: 'Cidade / Concelho' })}
-      ${F({ k: 'data_pedido', l: 'Pedido', t: 'date', req: true })}
-      ${F({ k: 'valor_sem_iva', l: 'Valor s/ IVA', req: true, t: 'money' })}
-      <div></div>
       ${F({ k: 'notas', l: 'Notas', req: true, t: 'textarea', span: 3 })}
     </div>
     ${novo ? `<input type="hidden" name="estado" value="Em Aberto">` : ''}`;
@@ -4574,8 +4583,9 @@ async function openInspectRecord(id, modo) {
   const vermelho = () => 'color:var(--danger)';
   const paneValores = `
     <div class="rec-grid">
+      ${F({ k: 'data_pedido', l: 'Pedido', t: 'date', req: true })}
+      ${F({ k: 'valor_sem_iva', l: 'Valor Proposto', req: true, t: 'money' })}
       ${F({ k: 'valor_adjudicado', l: 'Valor Adjudicado', t: 'money' })}
-      <div></div><div></div>
       ${F({ k: 'data_pendente', l: 'Pendente', t: 'date' })}
       ${F({ k: 'data_envio', l: 'Enviada', t: 'date' })}
       ${F({ k: 'data_adjudicacao', l: 'Adjudicada', t: 'date' })}
@@ -4594,8 +4604,7 @@ async function openInspectRecord(id, modo) {
       ${F({ k: 'fat_nif', l: 'NIF', ph: '000000000' })}
       ${F({ k: 'fat_morada', l: 'Morada', span: 2, ph: 'Rua, nº' })}
       ${F({ k: 'fat_codigo_postal', l: 'Código Postal', ph: '0000-000' })}
-      ${F({ k: 'fat_localidade', l: 'Localidade' })}
-      <div></div><div></div>
+      ${F({ k: 'fat_localidade', l: 'Localidade', col: 3 })}
       ${inspSub('Adjudicação')}
       ${F({ k: 'fat1_valor', l: 'Valor', t: 'money' })}
       ${F({ k: 'fat1_enviada', l: 'Enviada', t: 'date' })}
@@ -4684,6 +4693,7 @@ async function openInspectRecord(id, modo) {
            ${canEdit() ? `<button class="btn btn-primary" onclick="openInspectRecord('${id}', 'editar')">Editar</button>` : ''}`}
     </div>
   `, 'lg');
+  inspectRecFixarAltura();
 }
 
 async function saveInspect(id) {
@@ -4693,12 +4703,13 @@ async function saveInspect(id) {
   fd.forEach((v, k) => { rec[k] = v === '' ? null : v; });
   // Obrigatórios: todos os campos de Dados, exceto Email e Telemóvel
   const OBRIG = { referencia: 'Referência', tipo_servico: 'Tipo Serviço', canal_origem: 'Canal', cliente: 'Cliente',
-                  morada: 'Morada', localizacao: 'Localização', data_pedido: 'Pedido', valor_sem_iva: 'Valor s/ IVA', notas: 'Notas' };
+                  morada: 'Morada', localizacao: 'Localização', notas: 'Notas', data_pedido: 'Pedido', valor_sem_iva: 'Valor Proposto' };
   form.querySelectorAll('.form-control.invalid').forEach(el => el.classList.remove('invalid'));
   const emFalta = Object.keys(OBRIG).filter(k => !rec[k] || !String(rec[k]).trim());
   if (emFalta.length) {
     emFalta.forEach(k => { const el = form.querySelector(`[name="${k}"]`); if (el) el.classList.add('invalid'); });
-    if (typeof inspectRecTab === 'function') inspectRecTab('dados');
+    const pane = form.querySelector(`[name="${emFalta[0]}"]`)?.closest('.rec-pane');
+    if (pane && typeof inspectRecTab === 'function') inspectRecTab(pane.dataset.tab);
     showToast('Campos obrigatórios em falta: ' + emFalta.map(k => OBRIG[k]).join(', '), 'error');
     return;
   }
